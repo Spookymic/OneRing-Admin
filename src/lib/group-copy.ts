@@ -30,10 +30,8 @@ export const GROUP_COPY_STATUS_LABELS: Record<GroupCopyStatus, string> = {
   error: "Erreur",
 };
 
-/** Même règle que `isExchangeManagedGroup` (services/graph/groups.ts), sans dépendance serveur. */
-export function isExchangeManaged(group: Pick<M365UserGroup, "mailEnabled" | "groupTypes">): boolean {
-  return group.mailEnabled && !(group.groupTypes ?? []).includes("Unified");
-}
+/** Membres gérés par Exchange (règle commune, src/lib/group-kinds.ts). */
+export { isExchangeManagedGroup as isExchangeManaged } from "@/lib/group-kinds";
 
 /**
  * Motif pour lequel l'appartenance ne peut pas être copiée, ou null si copiable.

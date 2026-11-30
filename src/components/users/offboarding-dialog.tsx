@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import type { M365User, M365UserGroup } from "@/services/graph/users";
 import { apiFetch } from "@/lib/api";
+import { Notice } from "@/components/ui/notice";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   user: M365User;
@@ -59,11 +61,11 @@ export function OffboardingDialog({ user, open, onClose }: Props) {
         toast({ title: "Offboarding terminé", description: parts });
       }
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       const description =
-        err.message === "exchange_forbidden"
+        errorMessage(err) === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis (conversion / listes de distribution)."
-          : err.message;
+          : errorMessage(err);
       toast({ title: "Échec de l'offboarding", description, variant: "destructive" });
     } finally {
       setLoading(false);
@@ -77,7 +79,7 @@ export function OffboardingDialog({ user, open, onClose }: Props) {
           <DialogTitle>Offboarder {user.displayName}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 min-w-0">
-          <div className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-700 dark:text-amber-300">
+          <Notice compact>
             Cette opération est <span className="font-medium">irréversible en bloc</span>. Elle va :
             <ul className="list-disc list-inside mt-1.5 space-y-0.5">
               <li>retirer <span className="font-medium">{licenseCount}</span> licence(s)</li>
@@ -85,7 +87,7 @@ export function OffboardingDialog({ user, open, onClose }: Props) {
               <li>désactiver le compte</li>
               {convertToShared && <li>convertir la boîte en <span className="font-medium">boîte partagée</span></li>}
             </ul>
-          </div>
+          </Notice>
 
           <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
             <input

@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -12,11 +13,11 @@ import { Loader } from "@/components/ui/loader";
 import { ExportButton } from "@/components/ui/export-button";
 import { apiFetch } from "@/lib/api";
 import { ForwardingOverview } from "@/components/mail-forwarding/forwarding-overview";
-import type { M365User } from "@/services/graph/users";
 import type {
   InboxRuleForwardKind,
   MailForwardingReport,
 } from "@/services/exchange/forwarding";
+import { Notice } from "@/components/ui/notice";
 
 const RULE_KIND_LABELS: Record<InboxRuleForwardKind, string> = {
   ForwardTo: "Transférer à",
@@ -105,9 +106,8 @@ export default function MailForwardingPage() {
     initial ? { account: initial, scanRules: false } : null
   );
 
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
   });
 
   const suggestions = useMemo(() => {
@@ -240,9 +240,9 @@ export default function MailForwardingPage() {
       )}
 
       {errorMessage && !isFetching && (
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {errorMessage}
-        </div>
+        </Notice>
       )}
 
       {report && !isFetching && (

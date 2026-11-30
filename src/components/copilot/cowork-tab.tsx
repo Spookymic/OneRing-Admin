@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -16,9 +17,9 @@ import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
 import { useSort } from "@/lib/use-sort";
 import { COWORK_FIELD_LABELS, parseCoworkCsv, type CoworkField, type CoworkUsageRow } from "@/lib/cowork";
-import type { M365User } from "@/services/graph/users";
 import type { CoworkImport, CoworkImportMeta } from "@/services/cowork";
 import { HBarChart, SplitBar, StatTile } from "@/components/copilot/viz";
+import { Notice } from "@/components/ui/notice";
 
 interface CoworkResponse {
   imports: CoworkImportMeta[];
@@ -47,9 +48,8 @@ export function CoworkTab() {
   });
 
   // Enrichissement : service (annuaire)
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
     staleTime: 5 * 60 * 1000,
   });
   const userByUpn = useMemo(
@@ -175,10 +175,10 @@ export function CoworkTab() {
         </div>
 
         {parseError && (
-          <div className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+          <Notice variant="error" compact>
             <p className="font-medium">{parseError.error}</p>
             <p className="mt-1">Colonnes trouvées : {parseError.headers.join(", ") || "(aucune)"}</p>
-          </div>
+          </Notice>
         )}
         {lastMapping && (
           <div className="rounded-md border p-3 text-xs text-foreground/60 space-y-1">
@@ -227,9 +227,9 @@ export function CoworkTab() {
       {isLoading ? (
         <div className="py-12"><Loader label="Chargement des données Cowork…" /></div>
       ) : error ? (
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       ) : !current ? (
         <p className="text-sm text-foreground/50 text-center py-10">
           Aucun import pour l&apos;instant. Importez l&apos;export CSV « Cowork usage » pour afficher la consommation.

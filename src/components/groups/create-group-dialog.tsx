@@ -1,5 +1,6 @@
 "use client";
 
+import { groupsQuery } from "@/hooks/use-directory";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   open: boolean;
@@ -46,13 +48,13 @@ export function CreateGroupDialog({ open, onClose }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: groupsQuery.queryKey });
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Groupe créé", description: form.displayName });
       setForm({ displayName: "", description: "", groupType: "security", mailNickname: "" });
       onClose();
-    } catch (err: any) {
-      toast({ title: "Erreur", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Erreur", description: errorMessage(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }

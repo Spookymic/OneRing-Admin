@@ -3,9 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Trash2, UserPlus, Crown, Users, Lock, Globe, AlertTriangle } from "lucide-react";
 import { useSort } from "@/lib/use-sort";
@@ -17,6 +15,7 @@ import type { M365Group, GroupType } from "@/services/graph/groups";
 import { AddMemberDialog } from "@/components/groups/add-member-dialog";
 import { useAdminSettings } from "@/lib/admin-settings";
 import { apiFetch } from "@/lib/api";
+import type { DirectoryMember } from "@/services/graph/groups";
 
 interface GroupMember {
   id: string;
@@ -43,14 +42,14 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
     },
   });
 
-  const { data: members, isLoading: membersLoading } = useQuery<any[]>({
+  const { data: members, isLoading: membersLoading } = useQuery({
     queryKey: ["group-members", id],
-    queryFn: () => apiFetch<any[]>(`/api/groups/${id}/members`),
+    queryFn: () => apiFetch<DirectoryMember[]>(`/api/groups/${id}/members`),
   });
 
-  const { data: owners, isLoading: ownersLoading } = useQuery<any[]>({
+  const { data: owners, isLoading: ownersLoading } = useQuery({
     queryKey: ["group-owners", id],
-    queryFn: () => apiFetch<any[]>(`/api/groups/${id}/owners`),
+    queryFn: () => apiFetch<DirectoryMember[]>(`/api/groups/${id}/owners`),
   });
 
   const isLoading = membersLoading || ownersLoading;
@@ -59,10 +58,10 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
   const combined: GroupMember[] = useMemo(() => {
     const map = new Map<string, GroupMember>();
 
-    (owners ?? []).forEach((o: any) => {
+    (owners ?? []).forEach((o) => {
       map.set(o.id, {
         id: o.id,
-        displayName: o.displayName,
+        displayName: o.displayName ?? "",
         userPrincipalName: o.userPrincipalName ?? o.mail ?? "",
         mail: o.mail ?? null,
         jobTitle: o.jobTitle ?? null,
@@ -71,13 +70,13 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
       });
     });
 
-    (members ?? []).forEach((m: any) => {
+    (members ?? []).forEach((m) => {
       if (map.has(m.id)) {
         map.get(m.id)!.isMember = true;
       } else {
         map.set(m.id, {
           id: m.id,
-          displayName: m.displayName,
+          displayName: m.displayName ?? "",
           userPrincipalName: m.userPrincipalName ?? m.mail ?? "",
           mail: m.mail ?? null,
           jobTitle: m.jobTitle ?? null,
@@ -126,7 +125,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Membre retiré" });
     },
-    onError: (err: any) => toast({ title: "Erreur", description: err.message, variant: "destructive" }),
+    onError: (err: Error) => toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
   const removeOwner = useMutation({
@@ -141,7 +140,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Owner retiré" });
     },
-    onError: (err: any) => toast({ title: "Erreur", description: err.message, variant: "destructive" }),
+    onError: (err: Error) => toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
   const moderationEnabled = group?.requireSenderAuthenticationEnabled === true;

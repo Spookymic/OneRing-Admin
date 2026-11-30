@@ -13,6 +13,8 @@ import { Trash2, AlertTriangle, Monitor, UserX, ArrowUp, ArrowDown, ChevronsUpDo
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 interface Machine {
   key: string;
@@ -132,7 +134,7 @@ export default function DevicesPage() {
         });
       }
     },
-    onError: (e: any) => toast({ title: "Erreur", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: "Erreur", description: e.message, variant: "destructive" }),
   });
 
   const machines = (data?.machines ?? [])
@@ -169,9 +171,9 @@ export default function DevicesPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Postes de travail</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -223,10 +225,10 @@ export default function DevicesPage() {
       )}
 
       {allUnsupported ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           <div className="flex items-center gap-2 font-medium mb-1"><AlertTriangle className="h-4 w-4 shrink-0" />Aucune source disponible</div>
           <p className="text-xs">Les permissions <code>Device.ReadWrite.All</code>, <code>DeviceManagementManagedDevices.ReadWrite.All</code> et <code>DeviceManagementServiceConfig.ReadWrite.All</code> doivent être accordées (puis reconnexion).</p>
-        </div>
+        </Notice>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -319,9 +321,7 @@ export default function DevicesPage() {
                     </TableRow>
                   ))}
                   {machines.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center text-foreground/40 py-8">Aucune machine.</TableCell>
-                    </TableRow>
+                    <EmptyRow colSpan={6}>Aucune machine.</EmptyRow>
                   )}
                 </TableBody>
               </Table>

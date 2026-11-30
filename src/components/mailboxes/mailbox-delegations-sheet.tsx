@@ -52,7 +52,7 @@ export function MailboxDelegationsSheet({ mailbox, open, onClose }: Props) {
       queryClient.invalidateQueries({ queryKey: ["mailbox-permissions", smtp] });
       toast({ title: "Délégation retirée" });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       const description =
         err.message === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis."

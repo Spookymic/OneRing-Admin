@@ -1,6 +1,8 @@
 import { graphFetch, graphFetchAll } from "@/lib/graph";
+import { groupTypeOf, isExchangeManagedGroup, type GroupType } from "@/lib/group-kinds";
 
-export type GroupType = "unified" | "distribution" | "security" | "sharedMailbox";
+export { isExchangeManagedGroup, type GroupType };
+
 
 export interface M365Group {
   id: string;
@@ -25,21 +27,7 @@ export interface M365Group {
   onPremisesSyncEnabled?: boolean | null;
 }
 
-function detectGroupType(group: M365Group): GroupType {
-  if (group.groupTypes?.includes("Unified")) return "unified";
-  if (group.mailEnabled && !group.securityEnabled) return "distribution";
-  if (group.mailEnabled && group.securityEnabled) return "security";
-  return "security";
-}
 
-/**
- * Vrai si la gestion des membres relève d'Exchange (et non de Graph) : listes de
- * distribution classiques et groupes de sécurité à extension de messagerie.
- * Les groupes Microsoft 365 (Unified) et les groupes de sécurité purs restent sur Graph.
- */
-export function isExchangeManagedGroup(group: Pick<M365Group, "mailEnabled" | "groupTypes">): boolean {
-  return group.mailEnabled && !(group.groupTypes ?? []).includes("Unified");
-}
 
 // SELECT réduit pour la liste (certains champs ne sont pas supportés en OData $filter sur tous les groupes)
 const LIST_SELECT =
@@ -57,7 +45,7 @@ export async function listGroups(accessToken: string): Promise<(M365Group & { ty
   });
   const value = await graphFetchAll<M365Group>(accessToken, `/groups?${params}`);
   return value
-    .map((g) => ({ ...g, type: detectGroupType(g) }))
+    .map((g) => ({ ...g, type: groupTypeOf(g) }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
@@ -69,7 +57,7 @@ export async function getGroup(
     accessToken,
     `/groups/${encodeURIComponent(groupId)}?$select=${DETAIL_SELECT}`
   );
-  return { ...group, type: detectGroupType(group) };
+  return { ...group, type: groupTypeOf(group) };
 }
 
 /**
@@ -90,7 +78,7 @@ export async function listSubgroups(
     accessToken,
     `/groups/${encodeURIComponent(groupId)}/members/microsoft.graph.group?$select=${RELATION_SELECT}&$top=999`
   );
-  return value.map((g) => ({ ...g, type: detectGroupType(g) }));
+  return value.map((g) => ({ ...g, type: groupTypeOf(g) }));
 }
 
 /** Groupes dont ce groupe est membre (vue inversée « membre de »), via Graph. */
@@ -102,7 +90,7 @@ export async function listParentGroups(
     accessToken,
     `/groups/${encodeURIComponent(groupId)}/memberOf/microsoft.graph.group?$select=${RELATION_SELECT}&$top=999`
   );
-  return value.map((g) => ({ ...g, type: detectGroupType(g) }));
+  return value.map((g) => ({ ...g, type: groupTypeOf(g) }));
 }
 
 export async function getGroupBasic(
@@ -113,16 +101,26 @@ export async function getGroupBasic(
     accessToken,
     `/groups/${encodeURIComponent(groupId)}?$select=${LIST_SELECT}`
   );
-  return { ...group, type: detectGroupType(group) };
+  return { ...group, type: groupTypeOf(group) };
+}
+
+/** Membre ou propriétaire d'un groupe (utilisateur, contact, principal de service…). */
+export interface DirectoryMember {
+  "@odata.type"?: string;
+  id: string;
+  displayName: string | null;
+  mail: string | null;
+  userPrincipalName?: string | null;
+  jobTitle?: string | null;
 }
 
 const MEMBER_SELECT = "id,displayName,userPrincipalName,mail,jobTitle";
 // Select minimal valide pour tous les types d'objets annuaire (user, contact, servicePrincipal)
 const OWNER_SELECT = "id,displayName,mail";
 
-export async function listGroupMembers(accessToken: string, groupId: string): Promise<any[]> {
+export async function listGroupMembers(accessToken: string, groupId: string): Promise<DirectoryMember[]> {
   // graphFetchAll suit @odata.nextLink : sinon Graph plafonne à ~100 membres par page.
-  return graphFetchAll<any>(
+  return graphFetchAll<DirectoryMember>(
     accessToken,
     `/groups/${encodeURIComponent(groupId)}/members/microsoft.graph.user?$select=${MEMBER_SELECT}&$top=999`
   );
@@ -154,13 +152,13 @@ function kindFromODataType(t: string | undefined): string {
  */
 export async function listGroupMembersDetailed(accessToken: string, groupId: string): Promise<ReportMember[]> {
   const id = encodeURIComponent(groupId);
-  let all: any[];
+  let all: DirectoryMember[];
   try {
     // Sélection minimale valable pour tous les types d'objets annuaire.
-    all = await graphFetchAll<any>(accessToken, `/groups/${id}/members?$select=id,displayName,mail&$top=999`);
+    all = await graphFetchAll<DirectoryMember>(accessToken, `/groups/${id}/members?$select=id,displayName,mail&$top=999`);
   } catch {
     // Repli : au moins les utilisateurs (cast) si la requête mixte échoue sur le tenant.
-    all = await graphFetchAll<any>(
+    all = await graphFetchAll<DirectoryMember>(
       accessToken,
       `/groups/${id}/members/microsoft.graph.user?$select=${MEMBER_SELECT}&$top=999`
     );
@@ -168,7 +166,7 @@ export async function listGroupMembersDetailed(accessToken: string, groupId: str
   // UPN des membres de type utilisateur (le cast permet de sélectionner userPrincipalName).
   const upnById = new Map<string, string>();
   try {
-    const users = await graphFetchAll<any>(
+    const users = await graphFetchAll<{ id: string; userPrincipalName?: string | null }>(
       accessToken,
       `/groups/${id}/members/microsoft.graph.user?$select=id,userPrincipalName&$top=999`
     );
@@ -184,11 +182,11 @@ export async function listGroupMembersDetailed(accessToken: string, groupId: str
   }));
 }
 
-export async function listGroupOwners(accessToken: string, groupId: string): Promise<any[]> {
+export async function listGroupOwners(accessToken: string, groupId: string): Promise<DirectoryMember[]> {
   try {
     // Utilise /owners sans cast microsoft.graph.user pour inclure DL et groupes de sécurité.
     // Select réduit à id,displayName,mail car userPrincipalName/jobTitle n'existent pas sur les non-utilisateurs.
-    return await graphFetchAll<any>(
+    return await graphFetchAll<DirectoryMember>(
       accessToken,
       `/groups/${encodeURIComponent(groupId)}/owners?$select=${OWNER_SELECT}&$top=999`
     );

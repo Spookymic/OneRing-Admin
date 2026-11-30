@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { M365User } from "@/services/graph/users";
 import type { DelegationType } from "@/services/exchange/shared-mailboxes";
 import { apiFetch } from "@/lib/api";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   mailbox: string;       // SMTP de la boîte
@@ -34,9 +36,8 @@ export function AddDelegationDialog({ mailbox, open, onClose }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
   });
 
   const filtered = users
@@ -60,11 +61,11 @@ export function AddDelegationDialog({ mailbox, open, onClose }: Props) {
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Délégation ajoutée", description: `${selectedUser.displayName} — ${typeLabels[type]}` });
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       const description =
-        err.message === "exchange_forbidden"
+        errorMessage(err) === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis."
-          : err.message;
+          : errorMessage(err);
       toast({ title: "Erreur", description, variant: "destructive" });
     } finally {
       setLoading(false);

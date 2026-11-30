@@ -7,7 +7,6 @@ import {
   Table, TableBody, TableCell, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Loader } from "@/components/ui/loader";
 import { useState } from "react";
 import Link from "next/link";
 import { Plus, ShieldAlert } from "lucide-react";
@@ -19,6 +18,8 @@ import { useSort } from "@/lib/use-sort";
 import { SortableHead } from "@/components/ui/sortable-head";
 import { ExportButton } from "@/components/ui/export-button";
 import type { SharedMailbox } from "@/services/exchange/shared-mailboxes";
+import { Notice } from "@/components/ui/notice";
+import { LoadingRow } from "@/components/ui/table-state-rows";
 
 type MbxSortCol = "displayName" | "mail";
 
@@ -48,9 +49,9 @@ export default function MailboxesPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Boîtes partagées</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -107,11 +108,7 @@ export default function MailboxesPage() {
           <TableBody>
             {isLoading
               ? (
-                  <TableRow>
-                    <TableCell colSpan={2}>
-                      <div className="py-10"><Loader label="Chargement des boîtes partagées…" /></div>
-                    </TableCell>
-                  </TableRow>
+                  <LoadingRow colSpan={2} label="Chargement des boîtes partagées…" />
                 )
               : sorted.map((m) => (
                   <TableRow

@@ -13,6 +13,8 @@ import { apiFetch } from "@/lib/api";
 import { AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import type { TenantSignIn, SignInStats } from "@/services/graph/signins";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 interface SignInsResponse {
   supported: boolean;
@@ -135,13 +137,13 @@ export default function SignInLogsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       ) : isLoading ? (
         <div className="py-16"><Loader label="Chargement des journaux de connexion…" /></div>
       ) : data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           <div className="flex items-center gap-2 font-medium mb-1">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Journaux de connexion indisponibles
@@ -150,7 +152,7 @@ export default function SignInLogsPage() {
             Lecture des journaux de connexion refusée — permission <code>AuditLog.Read.All</code> manquante ou
             consentement admin non accordé.
           </p>
-        </div>
+        </Notice>
       ) : data?.stats ? (
         <>
           <div className="flex items-center gap-2 mb-4">
@@ -288,9 +290,7 @@ export default function SignInLogsPage() {
                   </TableRow>
                 ))}
                 {recent.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-foreground/40 py-8">Aucun événement.</TableCell>
-                  </TableRow>
+                  <EmptyRow colSpan={8}>Aucun événement.</EmptyRow>
                 )}
               </TableBody>
             </Table>

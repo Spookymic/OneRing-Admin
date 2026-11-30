@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   open: boolean;
@@ -45,11 +46,11 @@ export function CreateSharedMailboxDialog({ open, onClose }: Props) {
       toast({ title: "Boîte partagée créée", description: form.displayName });
       setForm({ displayName: "", alias: "" });
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       const description =
-        err.message === "exchange_forbidden"
+        errorMessage(err) === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis."
-          : err.message;
+          : errorMessage(err);
       toast({ title: "Erreur", description, variant: "destructive" });
     } finally {
       setLoading(false);

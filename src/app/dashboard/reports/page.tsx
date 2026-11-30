@@ -1,15 +1,14 @@
 "use client";
 
+import { groupsQuery, skusQuery, usersQuery } from "@/hooks/use-directory";
+import { errorMessage } from "@/lib/api-error";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Loader } from "@/components/ui/loader";
-import {
-  FileSpreadsheet, Inbox, Users2, UserSquare, Crown, Shield,
-  Search, Check, Download, CheckCheck, X, ShieldCheck, UserCog,
-} from "lucide-react";
+import { FileSpreadsheet, Inbox, Users2, UserSquare, Crown, Shield, Search, Check, CheckCheck, X, ShieldCheck, UserCog } from "lucide-react";
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -19,15 +18,14 @@ import { detectAccountType, ACCOUNT_TYPE_CONFIG } from "@/lib/account-types";
 import { getSkuFriendlyName } from "@/lib/license-names";
 import type { M365User } from "@/services/graph/users";
 import type { M365Group, GroupType } from "@/services/graph/groups";
-import type { SubscribedSku } from "@/services/graph/licenses";
 import { mfaReportQuery, adminReportQuery } from "@/hooks/use-identity-reports";
 import {
   authMethodLabel, isCriticalRole, mfaOrigin, summarizeAdmins, summarizeMfa, summarizeMfaByOrigin,
   MFA_ORIGIN_LABELS,
   type AdminAssignment, type AdminPrincipalType,
 } from "@/lib/identity-reports";
+import { GROUP_TYPE_SHORT, groupTypeOf } from "@/lib/group-kinds";
 
-type GroupWithType = M365Group & { type: GroupType };
 type ReportId =
   | "dl-members" | "group-members" | "user-groups" | "group-owners" | "users-licenses"
   | "mfa-status" | "admin-accounts";
@@ -108,12 +106,6 @@ const MFA_ON = "Actif";
 const MFA_OFF = "Inactif";
 const yesNo = (v: boolean | null | undefined) => (v == null ? "" : v ? "Oui" : "Non");
 
-const GROUP_TYPE_LABELS: Record<GroupType, string> = {
-  unified: "M365",
-  distribution: "Distribution",
-  security: "Sécurité",
-  sharedMailbox: "Boîte partagée",
-};
 
 /** Noms de feuilles Excel uniques (≤31 car., pas de doublon). */
 function makeSheetNamer() {
@@ -175,23 +167,20 @@ export default function ReportsPage() {
     if (id && REPORTS.some((r) => r.id === id)) setSelected(id as ReportId);
   }, []);
 
-  const { data: groups, isLoading: groupsLoading } = useQuery<GroupWithType[]>({
-    queryKey: ["groups"],
-    queryFn: () => apiFetch<GroupWithType[]>("/api/groups"),
+  const { data: groups, isLoading: groupsLoading } = useQuery({
+    ...groupsQuery,
     enabled: !!report && (report.pick === "groups" || report.pick === "all-groups"),
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: users, isLoading: usersLoading } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users, isLoading: usersLoading } = useQuery({
+    ...usersQuery,
     enabled: !!report && (report.pick === "users" || report.pick === "all-users"),
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: skus } = useQuery<SubscribedSku[]>({
-    queryKey: ["skus"],
-    queryFn: () => apiFetch<SubscribedSku[]>("/api/licenses"),
+  const { data: skus } = useQuery({
+    ...skusQuery,
     enabled: !!report && report.id === "users-licenses",
     staleTime: 5 * 60 * 1000,
   });
@@ -202,7 +191,7 @@ export default function ReportsPage() {
     if (report.pick === "groups" && groups) {
       return groups
         .filter((g) => !report.groupTypes || report.groupTypes.includes(g.type))
-        .map((g) => ({ id: g.id, label: g.displayName, sub: g.mail ?? GROUP_TYPE_LABELS[g.type] }));
+        .map((g) => ({ id: g.id, label: g.displayName, sub: g.mail ?? GROUP_TYPE_SHORT[g.type] }));
     }
     if (report.pick === "users" && users) {
       return users.map((u) => ({ id: u.id, label: u.displayName, sub: u.userPrincipalName }));
@@ -247,10 +236,7 @@ export default function ReportsPage() {
   async function getStatusLookup(): Promise<StatusLookup> {
     const list =
       users ??
-      (await queryClient.ensureQueryData<M365User[]>({
-        queryKey: ["users"],
-        queryFn: () => apiFetch<M365User[]>("/api/users"),
-      }));
+      (await queryClient.ensureQueryData(usersQuery));
     return buildStatusLookup(list);
   }
 
@@ -273,8 +259,8 @@ export default function ReportsPage() {
       } else if (report.id === "admin-accounts") {
         await generateAdmins();
       }
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message ?? "Génération impossible", variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Erreur", description: errorMessage(e) || "Génération impossible", variant: "destructive" });
     } finally {
       setGenerating(false);
     }
@@ -287,7 +273,7 @@ export default function ReportsPage() {
     const payload = {
       entities: chosen.map((o) => {
         const g = groupById.get(o.id);
-        return { id: o.id, name: o.label, type: g ? GROUP_TYPE_LABELS[g.type] : "" };
+        return { id: o.id, name: o.label, type: g ? GROUP_TYPE_SHORT[g.type] : "" };
       }),
     };
     const [{ entities }, statusOf] = await Promise.all([
@@ -371,7 +357,7 @@ export default function ReportsPage() {
       rows: entities.flatMap((e) =>
         e.groups.map((g) => ({
           user: e.name, upn: e.upn, statut: userStatus(e),
-          groupe: g.displayName, type: groupKindLabel(g), email: g.mail ?? "",
+          groupe: g.displayName, type: GROUP_TYPE_SHORT[groupTypeOf(g)], email: g.mail ?? "",
         }))
       ),
     };
@@ -380,7 +366,7 @@ export default function ReportsPage() {
       name: sheetName(e.name || e.upn),
       columns: [...cols, ACCOUNT_STATUS_COL],
       rows: e.groups.map((g) => ({
-        groupe: g.displayName, type: groupKindLabel(g), email: g.mail ?? "", statut: userStatus(e),
+        groupe: g.displayName, type: GROUP_TYPE_SHORT[groupTypeOf(g)], email: g.mail ?? "", statut: userStatus(e),
       })),
     }));
     const total = entities.reduce((s, e) => s + e.groups.length, 0);
@@ -392,7 +378,7 @@ export default function ReportsPage() {
   // ── Propriétaires (tous les groupes/DL) ────────────────────────────
   async function generateOwners() {
     const all = groups ?? [];
-    const payload = { entities: all.map((g) => ({ id: g.id, name: g.displayName, type: GROUP_TYPE_LABELS[g.type] })) };
+    const payload = { entities: all.map((g) => ({ id: g.id, name: g.displayName, type: GROUP_TYPE_SHORT[g.type] })) };
     const [{ entities }, statusOf] = await Promise.all([
       apiFetch<{ entities: OwnersEntity[] }>("/api/reports/owners", {
         method: "POST",
@@ -489,10 +475,7 @@ export default function ReportsPage() {
   async function getUsers(): Promise<M365User[]> {
     return (
       users ??
-      (await queryClient.ensureQueryData<M365User[]>({
-        queryKey: ["users"],
-        queryFn: () => apiFetch<M365User[]>("/api/users"),
-      }))
+      (await queryClient.ensureQueryData(usersQuery))
     );
   }
 
@@ -869,7 +852,7 @@ export default function ReportsPage() {
                 : report.pick === "all-groups"
                   ? `Ce rapport couvre tous les groupes et listes de distribution${groups ? ` (${groups.length})` : ""}.`
                   : `Ce rapport couvre tous les comptes utilisateurs${users ? ` (${users.length})` : ""}.`}
-              {" "}Cliquez sur « Générer l'export ».
+              {" "}Cliquez sur « Générer l&apos;export ».
             </p>
           )}
         </div>
@@ -890,8 +873,3 @@ interface OwnersEntity { id: string; name: string; type: string; owners: OwnerDt
 interface UserGroupDto { id: string; displayName: string; mail: string | null; groupTypes: string[]; mailEnabled: boolean; securityEnabled: boolean; }
 interface UserGroupsEntity { id: string; name: string; upn: string; groups: UserGroupDto[]; error?: string; }
 
-function groupKindLabel(g: UserGroupDto): string {
-  if (g.groupTypes?.includes("Unified")) return "M365";
-  if (g.mailEnabled && !g.securityEnabled) return "Distribution";
-  return "Sécurité";
-}

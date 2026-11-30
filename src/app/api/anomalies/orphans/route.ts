@@ -2,18 +2,13 @@ import { graphRoute } from "@/lib/api-route";
 import { listUsers, listUserMemberOf, listUserOwnedGroups } from "@/services/graph/users";
 import { detectAccountType } from "@/lib/account-types";
 import type { GroupType } from "@/services/graph/groups";
+import { groupTypeOf } from "@/lib/group-kinds";
 
 interface OwnedGroup {
   id: string;
   displayName: string;
   type: GroupType;
   mail: string | null;
-}
-
-function groupTypeOf(g: { groupTypes?: string[]; mailEnabled?: boolean; securityEnabled?: boolean }): GroupType {
-  if (g.groupTypes?.includes("Unified")) return "unified";
-  if (g.mailEnabled && !g.securityEnabled) return "distribution";
-  return "security";
 }
 
 // Groupes par défaut (tout le monde en est membre) : ne comptent pas comme anomalie.

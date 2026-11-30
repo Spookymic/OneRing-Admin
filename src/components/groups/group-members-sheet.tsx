@@ -89,7 +89,7 @@ export function GroupMembersSheet({ group, open, onClose }: Props) {
       queryClient.invalidateQueries({ queryKey: ["group-members", groupId] });
       toast({ title: "Membre retiré" });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       if (err.message === "exchange_forbidden") {
         toast({ title: "Droits insuffisants", description: "Un rôle Exchange Administrator est requis pour modifier cette liste.", variant: "destructive" });
         return;
@@ -110,7 +110,7 @@ export function GroupMembersSheet({ group, open, onClose }: Props) {
       queryClient.invalidateQueries({ queryKey: ["group-owners", groupId] });
       toast({ title: "Owner retiré" });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       if (err.message === "exchange_forbidden") {
         toast({ title: "Droits insuffisants", description: "Un rôle Exchange Administrator est requis pour modifier cette liste.", variant: "destructive" });
         return;

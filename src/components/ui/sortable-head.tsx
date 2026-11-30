@@ -4,16 +4,16 @@ import { TableHead } from "@/components/ui/table";
 import { ChevronsUpDown, ChevronUp, ChevronDown } from "lucide-react";
 import type { SortDir } from "@/lib/use-sort";
 
-interface SortableHeadProps {
+interface SortableHeadProps<C extends string> {
   label: string;
-  col: string;
-  activeCol: string | null;
+  col: C;
+  activeCol: C | null;
   dir: SortDir;
-  onToggle: (col: any) => void;
+  onToggle: (col: C) => void;
   className?: string;
 }
 
-export function SortableHead({ label, col, activeCol, dir, onToggle, className }: SortableHeadProps) {
+export function SortableHead<C extends string>({ label, col, activeCol, dir, onToggle, className }: SortableHeadProps<C>) {
   const isActive = activeCol === col;
   const Icon = isActive ? (dir === "asc" ? ChevronUp : ChevronDown) : ChevronsUpDown;
 

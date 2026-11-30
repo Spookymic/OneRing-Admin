@@ -1,12 +1,12 @@
 "use client";
 
+import { groupsQuery } from "@/hooks/use-directory";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   Table, TableBody, TableCell, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Loader } from "@/components/ui/loader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState, useEffect, useCallback } from "react";
@@ -16,12 +16,13 @@ import type { M365Group, GroupType } from "@/services/graph/groups";
 import { CreateGroupDialog } from "@/components/groups/create-group-dialog";
 import { GroupMembersSheet } from "@/components/groups/group-members-sheet";
 import { useAdminSettings } from "@/lib/admin-settings";
-import { apiFetch } from "@/lib/api";
 import { useSort } from "@/lib/use-sort";
 import { SortableHead } from "@/components/ui/sortable-head";
 import { ExportButton } from "@/components/ui/export-button";
 import { usePagination } from "@/lib/use-pagination";
 import { Pagination } from "@/components/ui/pagination";
+import { Notice } from "@/components/ui/notice";
+import { LoadingRow } from "@/components/ui/table-state-rows";
 
 type GroupWithType = M365Group & { type: GroupType };
 type GroupSortCol = "displayName" | "type" | "mail";
@@ -48,9 +49,8 @@ export default function GroupsPage() {
     if (type) setTypeFilter(type as GroupType | "all");
   }, [searchParams]);
 
-  const { data: groups, isLoading, error } = useQuery<GroupWithType[]>({
-    queryKey: ["groups"],
-    queryFn: () => apiFetch<GroupWithType[]>("/api/groups"),
+  const { data: groups, isLoading, error } = useQuery({
+    ...groupsQuery,
   });
 
   const filtered = groups?.filter((g) => {
@@ -81,9 +81,9 @@ export default function GroupsPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Groupes</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -150,11 +150,7 @@ export default function GroupsPage() {
           <TableBody>
             {isLoading
               ? (
-                  <TableRow>
-                    <TableCell colSpan={3}>
-                      <div className="py-10"><Loader label="Chargement des groupes…" /></div>
-                    </TableCell>
-                  </TableRow>
+                  <LoadingRow colSpan={3} label="Chargement des groupes…" />
                 )
               : pagination.pageItems.map((group) => (
                   <TableRow

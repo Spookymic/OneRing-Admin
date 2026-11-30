@@ -12,6 +12,8 @@ import { apiFetch } from "@/lib/api";
 import { ExportButton } from "@/components/ui/export-button";
 import { useToast } from "@/hooks/use-toast";
 import type { DelegationType } from "@/services/exchange/shared-mailboxes";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 interface OrphanDelegation {
   mailbox: string;
@@ -56,7 +58,7 @@ export default function OrphanDelegationsPage() {
       );
       toast({ title: "Délégation orpheline retirée" });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       const description = err.message === "exchange_forbidden" ? "Un rôle Exchange Administrator est requis." : err.message;
       toast({ title: "Erreur", description, variant: "destructive" });
     },
@@ -66,9 +68,9 @@ export default function OrphanDelegationsPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Délégations orphelines</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -120,13 +122,13 @@ export default function OrphanDelegationsPage() {
       </div>
 
       {data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           <div className="flex items-center gap-2 font-medium mb-1">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Pont Exchange indisponible
           </div>
           <p className="text-xs">Cette analyse nécessite le service <code>exo-bridge</code> configuré.</p>
-        </div>
+        </Notice>
       ) : isLoading ? (
         <div className="rounded-md border bg-card py-16">
           <Loader label="Analyse de toutes les boîtes partagées…" />
@@ -174,11 +176,7 @@ export default function OrphanDelegationsPage() {
                 </TableRow>
               ))}
               {orphans.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4} className="text-center text-foreground/40 py-8">
-                    Aucune délégation orpheline détectée. 🎉
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={4}>Aucune délégation orpheline détectée. 🎉</EmptyRow>
               )}
             </TableBody>
           </Table>

@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api";
 import { formatBytes, usagePercent } from "@/lib/format";
 import { ExportButton } from "@/components/ui/export-button";
 import type { StorageItem } from "@/services/graph/reports";
+import { Notice } from "@/components/ui/notice";
 
 type Tab = "onedrive" | "exchange" | "sharepoint";
 type Mode = "quota" | "share";
@@ -66,14 +67,14 @@ function StorageSection({ tab, mode, unit, search }: { tab: Tab; mode: Mode; uni
   }
   if (error) {
     return (
-      <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+      <Notice variant="error">
         Erreur : {(error as Error).message}
-      </div>
+      </Notice>
     );
   }
   if (data?.supported === false) {
     return (
-      <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+      <Notice>
         <div className="flex items-center gap-2 font-medium mb-1">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           Rapport indisponible
@@ -83,7 +84,7 @@ function StorageSection({ tab, mode, unit, search }: { tab: Tab; mode: Mode; uni
           (puis reconnexion). Les noms peuvent aussi être masqués si l&apos;anonymisation des rapports est
           active dans le centre d&apos;administration Microsoft 365 (Paramètres &gt; Rapports).
         </p>
-      </div>
+      </Notice>
     );
   }
 

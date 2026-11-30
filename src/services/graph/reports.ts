@@ -1,4 +1,5 @@
 import { graphFetchCsv, graphFetchAll } from "@/lib/graph";
+import { errorMessage } from "@/lib/api-error";
 import { getAppOnlyGraphToken } from "@/lib/graph-app";
 import { parseCsv } from "@/lib/csv-parse";
 
@@ -123,8 +124,8 @@ async function fetchSiteNameMap(): Promise<Map<string, { name: string; url: stri
       const guid = (s.id ?? "").split(",")[1];
       if (guid) map.set(guid.toLowerCase(), { name: s.displayName || s.name || "", url: s.webUrl || "" });
     }
-  } catch (e: any) {
-    console.error("[reports] getAllSites (app-only) indisponible:", e?.message);
+  } catch (e) {
+    console.error("[reports] getAllSites (app-only) indisponible:", errorMessage(e));
   }
   return map;
 }

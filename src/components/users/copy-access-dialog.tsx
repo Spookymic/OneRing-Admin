@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/lib/mailbox-access";
 import { useUserSharedMailboxes } from "@/hooks/use-user-shared-mailboxes";
 import { IndexProgress } from "@/components/mailboxes/index-progress";
+import { Notice } from "@/components/ui/notice";
 
 interface Props {
   /** Utilisateur source (dont on copie les accès) */
@@ -101,9 +103,8 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
     }
   }, [open]);
 
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
     enabled: open,
   });
 
@@ -602,14 +603,14 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
             )}
 
             {(withGroups || canCopyMailboxes) && (
-              <div className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-700 dark:text-amber-300">
+              <Notice compact>
                 {withGroups ? (
                   <><strong>{target?.displayName}</strong> sera ajouté(e) à <strong>{selectedGroups.size}</strong> groupe(s).</>
                 ) : (
                   <><strong>{target?.displayName}</strong> recevra <strong>{delegationsToAdd}</strong> délégation(s) sur boîtes partagées.</>
                 )}{" "}
                 Chaque ajout est journalisé et pourra être annulé depuis le rapport ou le journal d&apos;audit.
-              </div>
+              </Notice>
             )}
           </div>
         )}
@@ -618,18 +619,18 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
         {step === "report" && (
           <div className="space-y-4 min-w-0">
             {copyErrors.length > 0 && (
-              <div className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300 space-y-1">
+              <Notice variant="error" compact className="space-y-1">
                 {copyErrors.map((e) => <div key={e}>{e}</div>)}
-              </div>
+              </Notice>
             )}
             {withGroups && renderReportSection("Groupes", Users, groupRows)}
             {withMailboxes &&
               renderReportSection("Boîtes partagées", Inbox, mailboxRows, canCopyMailboxes ? null : mailboxesUnavailableReason)}
             {confirmRollback && (
-              <div className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+              <Notice variant="error" compact>
                 Retirer à <strong>{target?.displayName}</strong> les {pendingRollback} accès ajouté(s) par cette copie ?
                 Les accès déjà attribués avant la copie ne sont pas touchés.
-              </div>
+              </Notice>
             )}
           </div>
         )}

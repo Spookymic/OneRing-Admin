@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -7,13 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Loader } from "@/components/ui/loader";
 import { format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import { apiFetch } from "@/lib/api";
 import { ExportButton } from "@/components/ui/export-button";
 import type { M365User } from "@/services/graph/users";
 import { UserGroupsSheet } from "@/components/users/user-groups-sheet";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow, LoadingRow } from "@/components/ui/table-state-rows";
 
 interface InactiveUser {
   id: string;
@@ -34,9 +36,8 @@ export default function InactiveUsersPage() {
   });
 
   // Liste complète des utilisateurs pour ouvrir la fiche au clic
-  const { data: allUsers } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: allUsers } = useQuery({
+    ...usersQuery,
   });
 
   const users = (data?.users ?? []).filter(
@@ -56,9 +57,9 @@ export default function InactiveUsersPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Utilisateurs inactifs</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -97,9 +98,9 @@ export default function InactiveUsersPage() {
       </div>
 
       {data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           Données de connexion indisponibles — une licence Microsoft Entra Premium (P1/P2) est requise pour <code>signInActivity</code>.
-        </div>
+        </Notice>
       ) : (
         <>
           <div className="flex gap-3 mb-4">
@@ -124,11 +125,7 @@ export default function InactiveUsersPage() {
               <TableBody>
                 {isLoading
                   ? (
-                      <TableRow>
-                        <TableCell colSpan={5}>
-                          <div className="py-10"><Loader label="Chargement des utilisateurs inactifs…" /></div>
-                        </TableCell>
-                      </TableRow>
+                      <LoadingRow colSpan={5} label="Chargement des utilisateurs inactifs…" />
                     )
                   : users.map((u) => {
                       const created = allUsers?.find((x) => x.id === u.id)?.createdDateTime;
@@ -153,11 +150,7 @@ export default function InactiveUsersPage() {
                       );
                     })}
                 {!isLoading && users.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-gray-400 py-8">
-                      Aucun utilisateur inactif.
-                    </TableCell>
-                  </TableRow>
+                  <EmptyRow colSpan={5}>Aucun utilisateur inactif.</EmptyRow>
                 )}
               </TableBody>
             </Table>

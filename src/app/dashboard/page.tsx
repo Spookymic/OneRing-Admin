@@ -1,5 +1,6 @@
 "use client";
 
+import { groupsQuery, skusQuery, usersQuery } from "@/hooks/use-directory";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +11,13 @@ import { Users, Shield, History, TrendingUp, CheckCircle, XCircle, Crown, AlertT
 import { format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import type { M365User } from "@/services/graph/users";
 import type { M365Group, GroupType } from "@/services/graph/groups";
-import type { SubscribedSku } from "@/services/graph/licenses";
 import { detectAccountType, ACCOUNT_TYPE_CONFIG } from "@/lib/account-types";
 import { getSkuFriendlyName } from "@/lib/license-names";
 import { apiFetch } from "@/lib/api";
+import type { AuditLogEntry } from "@/lib/audit-types";
 import { downloadXlsx, type XlsxSheet } from "@/lib/xlsx";
 import { UserGroupsSheet } from "@/components/users/user-groups-sheet";
 import { GroupMembersSheet } from "@/components/groups/group-members-sheet";
@@ -27,6 +27,7 @@ import { GLOBAL_ADMIN_RECOMMENDED_MAX } from "@/lib/security-posture";
 import { USAGE_STATUS_LABELS, type UsageStatus } from "@/lib/credential-usage";
 import { SecurityPosturePanel } from "@/components/dashboard/security-posture-panel";
 import { UsageCards } from "@/components/dashboard/usage-cards";
+import { GROUP_TYPE_LABEL, GROUP_TYPE_SHORT } from "@/lib/group-kinds";
 
 const actionLabels: Record<string, string> = {
   GROUP_MEMBER_ADD: "Ajout membre",
@@ -47,14 +48,6 @@ const actionLabels: Record<string, string> = {
 };
 
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 } as const;
-
-/** Libellé court de type de groupe pour les pastilles d'anomalie */
-const GROUP_TYPE_SHORT: Record<string, string> = {
-  unified: "M365",
-  security: "Sécurité",
-  distribution: "Distribution",
-  sharedMailbox: "BAL partagée",
-};
 
 /** Description de la règle de classification pour chaque type de compte */
 const ACCOUNT_TYPE_HINT: Record<string, string> = {
@@ -107,56 +100,6 @@ function StatCard({
   ) : card;
 }
 
-function exportStatsCSV(
-  users: M365User[] | undefined,
-  groups: (M365Group & { type: GroupType })[] | undefined,
-  skus: SubscribedSku[] | undefined
-) {
-  const lines: string[] = ["Catégorie,Métrique,Valeur"];
-
-  if (users) {
-    lines.push(`Utilisateurs,Total,${users.length}`);
-    lines.push(`Utilisateurs,Actifs,${users.filter((u) => u.accountEnabled).length}`);
-    lines.push(`Utilisateurs,Désactivés,${users.filter((u) => !u.accountEnabled).length}`);
-    lines.push(`Utilisateurs,Invités,${users.filter((u) => u.userType === "Guest").length}`);
-    lines.push(`Utilisateurs,Avec licence,${users.filter((u) => u.assignedLicenses.length > 0).length}`);
-    // Anomalies
-    lines.push(`Anomalies,Désactivés avec licence,${users.filter((u) => !u.accountEnabled && u.assignedLicenses.length > 0).length}`);
-    lines.push(`Anomalies,Invités avec licence,${users.filter((u) => u.userType === "Guest" && u.assignedLicenses.length > 0).length}`);
-  }
-
-  if (groups) {
-    lines.push(`Groupes,Total,${groups.length}`);
-    lines.push(`Groupes,Microsoft 365,${groups.filter((g) => g.type === "unified").length}`);
-    lines.push(`Groupes,Sécurité,${groups.filter((g) => g.type === "security").length}`);
-    lines.push(`Groupes,Distribution,${groups.filter((g) => g.type === "distribution").length}`);
-  }
-
-  if (skus) {
-    skus.forEach((sku) => {
-      const name = getSkuFriendlyName(sku.skuPartNumber);
-      lines.push(`Licences,"${name}",${sku.consumedUnits}/${sku.prepaidUnits.enabled}`);
-    });
-  }
-
-  const csv = lines.join("\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `onering-stats-${format(new Date(), "yyyy-MM-dd")}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Libellé lisible d'un type de groupe (exports Excel). */
-const GROUP_TYPE_LABEL: Record<string, string> = {
-  unified: "Microsoft 365",
-  security: "Sécurité",
-  distribution: "Distribution",
-  sharedMailbox: "Boîte partagée",
-};
-
 /** Bouton d'export Excel discret, placé dans l'en-tête de chaque cadre. */
 function ExportBtn({ onClick, title = "Exporter ce cadre en Excel" }: { onClick: () => void; title?: string }) {
   return (
@@ -175,7 +118,6 @@ const DISMISSED_KEY = "onering-dismissed-anomalies";
 // Format des entrées : "anomalyId" (toute l'anomalie) ou "anomalyId:userId" (un user spécifique)
 
 export default function DashboardPage() {
-  const router = useRouter();
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [manageAnomaly, setManageAnomaly] = useState<string | null>(null);
   const [anomalySheetUser, setAnomalySheetUser] = useState<M365User | null>(null);
@@ -225,27 +167,21 @@ export default function DashboardPage() {
     try { localStorage.removeItem(DISMISSED_KEY); } catch { /* ignore */ }
   };
 
-  const isUserDismissed = (anomalyId: string, userId: string) =>
-    dismissed.has(anomalyId) || dismissed.has(`${anomalyId}:${userId}`);
-
-  const { data: users, isLoading: usersLoading } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users, isLoading: usersLoading } = useQuery({
+    ...usersQuery,
   });
 
-  const { data: groups, isLoading: groupsLoading } = useQuery<(M365Group & { type: GroupType })[]>({
-    queryKey: ["groups"],
-    queryFn: () => apiFetch<(M365Group & { type: GroupType })[]>("/api/groups"),
+  const { data: groups, isLoading: groupsLoading } = useQuery({
+    ...groupsQuery,
   });
 
-  const { data: skus, isLoading: skusLoading } = useQuery<SubscribedSku[]>({
-    queryKey: ["skus"],
-    queryFn: () => apiFetch<SubscribedSku[]>("/api/licenses"),
+  const { data: skus, isLoading: skusLoading } = useQuery({
+    ...skusQuery,
   });
 
-  const { data: auditLogs, isLoading: auditLoading } = useQuery<any[]>({
+  const { data: auditLogs, isLoading: auditLoading } = useQuery({
     queryKey: ["audit"],
-    queryFn: () => apiFetch<any[]>("/api/audit"),
+    queryFn: () => apiFetch<AuditLogEntry[]>("/api/audit"),
     refetchInterval: 60000,
   });
 
@@ -568,26 +504,6 @@ export default function DashboardPage() {
   const totalDismissed =
     allAnomalies.filter((a) => dismissed.has(a.id)).length +
     allAnomalies.flatMap((a) => a.users.filter((u) => dismissed.has(`${a.id}:${u.id}`))).length;
-
-  function exportAnomaliesCSV() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = ["Catégorie,Cible,Détail"];
-    for (const a of allAnomalies) {
-      for (const u of a.users) lines.push([esc(a.label), esc(u.displayName), esc(u.userPrincipalName)].join(","));
-    }
-    for (const g of ownerlessGroups ?? []) lines.push([esc("Groupe sans propriétaire"), esc(g.displayName), esc(g.type)].join(","));
-    for (const g of emptyGroups ?? []) lines.push([esc("Groupe vide"), esc(g.displayName), esc(g.type)].join(","));
-    for (const u of inactiveUsers) lines.push([esc("Utilisateur inactif"), esc(u.displayName), esc(u.lastSignIn ? `dernier accès ${format(new Date(u.lastSignIn), "dd/MM/yyyy")}` : "jamais connecté")].join(","));
-    for (const c of expiringCreds) lines.push([esc("Credential expirant"), esc(c.appName), esc(`${c.type}${c.name ? ` ${c.name}` : ""} — ${c.daysLeft < 0 ? "expiré" : `${c.daysLeft} j`}`)].join(","));
-    const csv = lines.join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `onering-anomalies-${format(new Date(), "yyyy-MM-dd")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   // ── Exports Excel (par cadre + global) ────────────────────────────
   const dstr = () => format(new Date(), "yyyy-MM-dd");

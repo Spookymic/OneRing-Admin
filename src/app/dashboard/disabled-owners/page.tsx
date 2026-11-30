@@ -9,6 +9,8 @@ import { apiFetch } from "@/lib/api";
 import { Loader } from "@/components/ui/loader";
 import { GroupMembersSheet } from "@/components/groups/group-members-sheet";
 import type { M365Group, GroupType } from "@/services/graph/groups";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 interface GroupWithDisabledOwner {
   id: string;
@@ -59,9 +61,9 @@ export default function DisabledOwnersPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Propriétaires désactivés</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -131,11 +133,7 @@ export default function DisabledOwnersPage() {
                 </TableRow>
               ))}
               {groups.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-center text-foreground/40 py-8">
-                    Aucun groupe avec un propriétaire désactivé.
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={3}>Aucun groupe avec un propriétaire désactivé.</EmptyRow>
               )}
             </TableBody>
           </Table>

@@ -4,8 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { format, formatDistanceToNow } from "date-fns";
-import { fr } from "date-fns/locale";
 import { AppWindow, KeySquare, ShieldAlert, UserPlus, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,6 +18,10 @@ import {
   type AppActivityStatus, type AppInventoryItem, type ApplicationsReport, type PermissionRisk,
   type PublisherKind, type ServicePrincipalAccess,
 } from "@/lib/app-security";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
+import { FilterChip } from "@/components/ui/filter-chip";
+import { formatDate, timeAgo } from "@/lib/format";
 
 type Tab = "apps" | "permissions" | "consents";
 
@@ -53,29 +55,11 @@ const PUBLISHER_BADGE: Record<PublisherKind, string> = {
   unknown: "bg-foreground/5 text-foreground/50",
 };
 
-const fmtDate = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd/MM/yyyy") : "");
-const ago = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: true, locale: fr });
 const pill = (cls: string, text: string, title?: string) => (
   <span title={title} className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{text}</span>
 );
 const ownerNames = (a: AppInventoryItem) => a.owners.map((o) => o.userPrincipalName ?? o.displayName).join(", ");
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
-
-function Chip<T extends string>({ id, current, onSelect, label, count }: {
-  id: T; current: T; onSelect: (id: T) => void; label: string; count?: number;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(id)}
-      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-        current === id ? "border-primary bg-primary/10 text-primary" : "hover:bg-foreground/5 text-foreground/70"
-      }`}
-    >
-      {label}{count != null ? ` (${count})` : ""}
-    </button>
-  );
-}
 
 function PermissionList({ items }: { items: { value: string; risk: PermissionRisk }[] }) {
   const sorted = [...items].sort((a, b) => (a.risk === b.risk ? a.value.localeCompare(b.value) : a.risk === "critical" ? -1 : b.risk === "critical" ? 1 : a.risk === "high" ? -1 : 1));
@@ -134,13 +118,13 @@ function AppsTab({ data, search }: { data: Response; search: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-2 mb-3">
-        <Chip id="all" current={filter} onSelect={setFilter} label="Toutes" count={apps.length} />
-        <Chip id="sensitive" current={filter} onSelect={setFilter} label="Permissions sensibles" count={count("sensitive")} />
-        {data.usageSupported && <Chip id="dormant" current={filter} onSelect={setFilter} label="Dormantes" count={count("dormant")} />}
-        <Chip id="noowner" current={filter} onSelect={setFilter} label="Sans propriétaire" count={count("noowner")} />
-        <Chip id="longlived" current={filter} onSelect={setFilter} label="Identifiants longue durée" count={count("longlived")} />
-        <Chip id="redirect" current={filter} onSelect={setFilter} label="Redirections risquées" count={count("redirect")} />
-        <Chip id="federated" current={filter} onSelect={setFilter} label="Identifiants fédérés" count={count("federated")} />
+        <FilterChip id="all" current={filter} onSelect={setFilter} label="Toutes" count={apps.length} />
+        <FilterChip id="sensitive" current={filter} onSelect={setFilter} label="Permissions sensibles" count={count("sensitive")} />
+        {data.usageSupported && <FilterChip id="dormant" current={filter} onSelect={setFilter} label="Dormantes" count={count("dormant")} />}
+        <FilterChip id="noowner" current={filter} onSelect={setFilter} label="Sans propriétaire" count={count("noowner")} />
+        <FilterChip id="longlived" current={filter} onSelect={setFilter} label="Identifiants longue durée" count={count("longlived")} />
+        <FilterChip id="redirect" current={filter} onSelect={setFilter} label="Redirections risquées" count={count("redirect")} />
+        <FilterChip id="federated" current={filter} onSelect={setFilter} label="Identifiants fédérés" count={count("federated")} />
       </div>
       {hints[filter] && <p className="text-xs text-foreground/50 mb-3">{hints[filter]}</p>}
       <div className="rounded-md border bg-card">
@@ -159,7 +143,7 @@ function AppsTab({ data, search }: { data: Response; search: string }) {
                 <TableCell className="align-top max-w-80">
                   <div className="font-medium">{a.displayName}</div>
                   <div className="text-xs text-foreground/50">
-                    {a.createdDateTime ? `Créée le ${fmtDate(a.createdDateTime)}` : "Date de création inconnue"}
+                    {a.createdDateTime ? `Créée le ${formatDate(a.createdDateTime)}` : "Date de création inconnue"}
                     {a.creator && <> · par <span className="text-foreground/70">{a.creator.by}</span></>}
                   </div>
                   <div className="text-xs text-foreground/50">
@@ -187,7 +171,7 @@ function AppsTab({ data, search }: { data: Response; search: string }) {
                 </TableCell>
                 <TableCell className="align-top text-sm">
                   {pill(STATUS_BADGE[a.status], APP_ACTIVITY_LABELS[a.status])}
-                  {a.activity?.lastSignIn && <div className="text-xs text-foreground/50 mt-1">{ago(a.activity.lastSignIn)}</div>}
+                  {a.activity?.lastSignIn && <div className="text-xs text-foreground/50 mt-1">{timeAgo(a.activity.lastSignIn)}</div>}
                 </TableCell>
                 <TableCell className="align-top text-xs text-foreground/70">
                   {a.secrets + a.certificates === 0 && a.federated.length === 0 && <span className="text-foreground/40">Aucun</span>}
@@ -217,9 +201,7 @@ function AppsTab({ data, search }: { data: Response; search: string }) {
               </TableRow>
             ))}
             {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={4} className="text-center text-foreground/40 py-8">Aucune application.</TableCell>
-              </TableRow>
+              <EmptyRow colSpan={4}>Aucune application.</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -251,17 +233,17 @@ function SpFilters({ list, risk, setRisk, origin, setOrigin, riskOf }: {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-2 mb-3">
       <div className="flex flex-wrap gap-2">
-        <Chip id="all" current={risk} onSelect={setRisk} label="Tous risques" count={n("all", origin)} />
-        <Chip id="critical" current={risk} onSelect={setRisk} label="Critique" count={n("critical", origin)} />
-        <Chip id="high" current={risk} onSelect={setRisk} label="Élevé" count={n("high", origin)} />
+        <FilterChip id="all" current={risk} onSelect={setRisk} label="Tous risques" count={n("all", origin)} />
+        <FilterChip id="critical" current={risk} onSelect={setRisk} label="Critique" count={n("critical", origin)} />
+        <FilterChip id="high" current={risk} onSelect={setRisk} label="Élevé" count={n("high", origin)} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Chip id="all" current={origin} onSelect={setOrigin} label="Toutes origines" />
-        <Chip id="third-party" current={origin} onSelect={setOrigin} label="Tierces" count={n(risk, "third-party")} />
-        <Chip id="unverified" current={origin} onSelect={setOrigin} label="Éditeur non vérifié" count={n(risk, "unverified")} />
-        <Chip id="internal" current={origin} onSelect={setOrigin} label="Internes" count={n(risk, "internal")} />
-        <Chip id="microsoft" current={origin} onSelect={setOrigin} label="Microsoft" count={n(risk, "microsoft")} />
-        <Chip id="managed-identity" current={origin} onSelect={setOrigin} label="Identités managées" count={n(risk, "managed-identity")} />
+        <FilterChip id="all" current={origin} onSelect={setOrigin} label="Toutes origines" />
+        <FilterChip id="third-party" current={origin} onSelect={setOrigin} label="Tierces" count={n(risk, "third-party")} />
+        <FilterChip id="unverified" current={origin} onSelect={setOrigin} label="Éditeur non vérifié" count={n(risk, "unverified")} />
+        <FilterChip id="internal" current={origin} onSelect={setOrigin} label="Internes" count={n(risk, "internal")} />
+        <FilterChip id="microsoft" current={origin} onSelect={setOrigin} label="Microsoft" count={n(risk, "microsoft")} />
+        <FilterChip id="managed-identity" current={origin} onSelect={setOrigin} label="Identités managées" count={n(risk, "managed-identity")} />
       </div>
     </div>
   );
@@ -317,15 +299,13 @@ function PermissionsTab({ data, search }: { data: Response; search: string }) {
                     ))}
                   </TableCell>
                   <TableCell className="align-top text-xs text-foreground/60 whitespace-nowrap">
-                    {data.usageSupported ? (sp.lastSignIn ? ago(sp.lastSignIn) : "Aucune enregistrée") : "—"}
+                    {data.usageSupported ? (sp.lastSignIn ? timeAgo(sp.lastSignIn) : "Aucune enregistrée") : "—"}
                   </TableCell>
                 </TableRow>
               );
             })}
             {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={3} className="text-center text-foreground/40 py-8">Aucune permission applicative.</TableCell>
-              </TableRow>
+              <EmptyRow colSpan={3}>Aucune permission applicative.</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -384,14 +364,12 @@ function ConsentsTab({ data, search }: { data: Response; search: string }) {
                   ))}
                 </TableCell>
                 <TableCell className="align-top text-xs text-foreground/60 whitespace-nowrap">
-                  {data.usageSupported ? (sp.lastSignIn ? ago(sp.lastSignIn) : "Aucune enregistrée") : "—"}
+                  {data.usageSupported ? (sp.lastSignIn ? timeAgo(sp.lastSignIn) : "Aucune enregistrée") : "—"}
                 </TableCell>
               </TableRow>
             ))}
             {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={4} className="text-center text-foreground/40 py-8">Aucun consentement.</TableCell>
-              </TableRow>
+              <EmptyRow colSpan={4}>Aucun consentement.</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -424,7 +402,7 @@ export default function ApplicationsPage() {
     const perm = (sp: ServicePrincipalAccess) => ({
       app: sp.displayName, appId: sp.appId, origin: PUBLISHER_LABELS[sp.publisher],
       verified: sp.publisher === "third-party" ? (sp.verifiedPublisher ?? "Non vérifié") : "",
-      last: fmtDate(sp.lastSignIn),
+      last: formatDate(sp.lastSignIn),
     });
     return [
       {
@@ -447,9 +425,9 @@ export default function ApplicationsPage() {
           { header: "Permissions sensibles", key: "perms", width: 50 },
         ],
         rows: data.apps.map((a) => ({
-          app: a.displayName, appId: a.appId, created: fmtDate(a.createdDateTime),
-          creator: a.creator ? `${a.creator.by} (${fmtDate(a.creator.at)})` : "",
-          owners: ownerNames(a) || "(aucun)", status: APP_ACTIVITY_LABELS[a.status], last: fmtDate(a.activity?.lastSignIn),
+          app: a.displayName, appId: a.appId, created: formatDate(a.createdDateTime),
+          creator: a.creator ? `${a.creator.by} (${formatDate(a.creator.at)})` : "",
+          owners: ownerNames(a) || "(aucun)", status: APP_ACTIVITY_LABELS[a.status], last: formatDate(a.activity?.lastSignIn),
           secrets: a.secrets, certs: a.certificates, expired: a.expiredCredentials, long: a.longLivedCredentials,
           fic: a.federated.map((f) => `${f.issuer} | ${f.subject}`).join(" ; "),
           redirects: a.redirectFindings.map((f) => `${f.uri} (${f.issues.map((i) => REDIRECT_ISSUE_LABELS[i]).join(", ")})`).join(" ; "),
@@ -528,22 +506,22 @@ export default function ApplicationsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       ) : isLoading || !data ? (
         <div className="py-16"><Loader label="Analyse des applications…" /></div>
       ) : !data.supported ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           Lecture des applications indisponible : le compte connecté doit pouvoir lire l&apos;annuaire (Application.Read.All).
-        </div>
+        </Notice>
       ) : (
         <>
           {!data.usageSupported && (
-            <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-3 mb-4 text-amber-700 dark:text-amber-300 text-sm">
+            <Notice className="p-3 mb-4">
               Activité des applications indisponible : le compte connecté doit avoir un rôle de lecture des rapports
               (Lecteur général, Lecteur sécurité…) et la permission AuditLog.Read.All.
-            </div>
+            </Notice>
           )}
           <Input
             placeholder={tab === "apps" ? "Rechercher une application ou un App ID..." : "Rechercher une application ou une permission..."}

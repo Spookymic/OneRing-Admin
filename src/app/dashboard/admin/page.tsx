@@ -14,6 +14,7 @@ import { fr } from "date-fns/locale";
 import { useAdminSettings, exportSettingsToFile, parseImportedSettings, type AdminSettings } from "@/lib/admin-settings";
 import { apiFetch } from "@/lib/api";
 import { ROOM_KEYWORDS as DEFAULT_ROOM_KEYWORDS, EQUIPMENT_KEYWORDS as DEFAULT_EQUIPMENT_KEYWORDS } from "@/lib/account-types";
+import { errorMessage } from "@/lib/api-error";
 
 function Toggle({
   label,
@@ -161,8 +162,8 @@ export default function AdminPage() {
       setLaUser("");
       setLaPass("");
       refetchLocalAdmin();
-    } catch (e: any) {
-      setLaMsg(e.message);
+    } catch (e) {
+      setLaMsg(errorMessage(e));
     } finally {
       setLaBusy(false);
     }
@@ -172,8 +173,8 @@ export default function AdminPage() {
     try {
       await apiFetch(`/api/admin/local-admin?id=${id}`, { method: "DELETE" });
       refetchLocalAdmin();
-    } catch (e: any) {
-      setLaMsg(e.message);
+    } catch (e) {
+      setLaMsg(errorMessage(e));
     }
   }
   async function deleteAllLocalAdmins() {
@@ -181,8 +182,8 @@ export default function AdminPage() {
     try {
       await apiFetch(`/api/admin/local-admin?all=true`, { method: "DELETE" });
       refetchLocalAdmin();
-    } catch (e: any) {
-      setLaMsg(e.message);
+    } catch (e) {
+      setLaMsg(errorMessage(e));
     }
   }
 
@@ -206,7 +207,7 @@ export default function AdminPage() {
         body: JSON.stringify({ action: "setup" }),
       });
       setTotpSetup(res);
-    } catch (e: any) { setTotpMsg(e.message); }
+    } catch (e) { setTotpMsg(errorMessage(e)); }
     finally { setTotpBusy(false); }
   }
   async function confirmTotp(action: "enable" | "disable") {
@@ -219,7 +220,7 @@ export default function AdminPage() {
       setTotpSetup(null); setTotpCode("");
       setTotpMsg(action === "enable" ? "2FA activée." : "2FA désactivée.");
       refetchTotp();
-    } catch (e: any) { setTotpMsg(e.message); }
+    } catch (e) { setTotpMsg(errorMessage(e)); }
     finally { setTotpBusy(false); }
   }
 

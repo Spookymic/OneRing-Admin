@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,8 @@ import type { M365User } from "@/services/graph/users";
 import { UserGroupsSheet } from "@/components/users/user-groups-sheet";
 import { Loader } from "@/components/ui/loader";
 import { ExportButton } from "@/components/ui/export-button";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 interface InactiveGuest {
   id: string;
@@ -32,9 +35,8 @@ export default function InactiveGuestsPage() {
     staleTime: 10 * 60 * 1000,
   });
 
-  const { data: allUsers } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: allUsers } = useQuery({
+    ...usersQuery,
   });
 
   const guests = (data?.guests ?? []).filter(
@@ -52,9 +54,9 @@ export default function InactiveGuestsPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Invités inactifs</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -95,9 +97,9 @@ export default function InactiveGuestsPage() {
       </div>
 
       {data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           Données de connexion indisponibles — une licence Microsoft Entra Premium (P1/P2) est requise pour <code>signInActivity</code>.
-        </div>
+        </Notice>
       ) : (
         <>
           <div className="flex gap-3 mb-4">
@@ -141,11 +143,7 @@ export default function InactiveGuestsPage() {
                     </TableRow>
                   ))}
                   {guests.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-foreground/40 py-8">
-                        Aucun invité inactif.
-                      </TableCell>
-                    </TableRow>
+                    <EmptyRow colSpan={4}>Aucun invité inactif.</EmptyRow>
                   )}
                 </TableBody>
               </Table>

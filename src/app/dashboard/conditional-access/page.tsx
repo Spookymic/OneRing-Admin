@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader } from "@/components/ui/loader";
 import { ExportButton } from "@/components/ui/export-button";
 import { usePagination } from "@/lib/use-pagination";
 import { Pagination } from "@/components/ui/pagination";
@@ -14,6 +13,8 @@ import { AlertTriangle, ShieldCheck, ShieldAlert, ChevronRight } from "lucide-re
 import { format } from "date-fns";
 import type { ConditionalAccessPolicy, RiskyDetection } from "@/services/graph/security";
 import { cn } from "@/lib/utils";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow, LoadingRow } from "@/components/ui/table-state-rows";
 
 type Tab = "policies" | "risky";
 
@@ -84,7 +85,7 @@ function PoliciesSection() {
 
   if (data?.supported === false) {
     return (
-      <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+      <Notice>
         <div className="flex items-center gap-2 font-medium mb-1">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           Stratégies indisponibles
@@ -93,7 +94,7 @@ function PoliciesSection() {
           Lecture des politiques d&apos;accès conditionnel refusée — permission <code>Policy.Read.All</code> manquante
           ou consentement admin non accordé.
         </p>
-      </div>
+      </Notice>
     );
   }
 
@@ -173,9 +174,7 @@ function PoliciesSection() {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={7}><div className="py-10"><Loader label="Chargement des stratégies…" /></div></TableCell>
-              </TableRow>
+              <LoadingRow colSpan={7} label="Chargement des stratégies…" />
             ) : pagination.pageItems.map((p) => {
               const isOpen = expanded.has(p.id);
               const hasDetails =
@@ -243,9 +242,7 @@ function PoliciesSection() {
               );
             })}
             {!isLoading && filtered.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-foreground/40 py-8">Aucune stratégie.</TableCell>
-              </TableRow>
+              <EmptyRow colSpan={7}>Aucune stratégie.</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -284,7 +281,7 @@ function RiskySignInsSection() {
 
   if (data?.supported === false) {
     return (
-      <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+      <Notice>
         <div className="flex items-center gap-2 font-medium mb-1">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           Connexions à risque indisponibles
@@ -307,7 +304,7 @@ function RiskySignInsSection() {
             )}
           </p>
         )}
-      </div>
+      </Notice>
     );
   }
 
@@ -367,9 +364,7 @@ function RiskySignInsSection() {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={7}><div className="py-10"><Loader label="Chargement des détections…" /></div></TableCell>
-              </TableRow>
+              <LoadingRow colSpan={7} label="Chargement des détections…" />
             ) : pagination.pageItems.map((d) => (
               <TableRow key={d.id}>
                 <TableCell className="font-medium">
@@ -389,9 +384,7 @@ function RiskySignInsSection() {
               </TableRow>
             ))}
             {!isLoading && filtered.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-foreground/40 py-8">Aucune détection.</TableCell>
-              </TableRow>
+              <EmptyRow colSpan={7}>Aucune détection.</EmptyRow>
             )}
           </TableBody>
         </Table>

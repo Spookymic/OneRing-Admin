@@ -12,6 +12,7 @@ import type { M365Group, GroupType } from "@/services/graph/groups";
 import { GroupTreeNode, type GroupNode } from "@/components/groups/group-tree-node";
 import { GroupMembersSheet } from "@/components/groups/group-members-sheet";
 import { Loader } from "@/components/ui/loader";
+import { Notice } from "@/components/ui/notice";
 
 type Direction = "children" | "parents";
 
@@ -75,9 +76,9 @@ export default function GroupTreePage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Arborescence des groupes</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }

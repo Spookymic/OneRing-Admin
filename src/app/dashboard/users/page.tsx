@@ -1,21 +1,19 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent,
   DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader } from "@/components/ui/loader";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
-import { Columns, Phone, UserPlus } from "lucide-react";
+import { Columns, UserPlus } from "lucide-react";
 import { useSort } from "@/lib/use-sort";
 import { SortableHead } from "@/components/ui/sortable-head";
 import { usePagination } from "@/lib/use-pagination";
@@ -31,6 +29,8 @@ import { apiFetch } from "@/lib/api";
 import { ExportButton } from "@/components/ui/export-button";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Notice } from "@/components/ui/notice";
+import { LoadingRow } from "@/components/ui/table-state-rows";
 
 type StatusFilter = "all" | "active" | "disabled";
 
@@ -100,9 +100,8 @@ export default function UsersPage() {
 
   const { settings } = useAdminSettings();
 
-  const { data: users, isLoading, error } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users, isLoading, error } = useQuery({
+    ...usersQuery,
   });
 
   const departments = useMemo(() => {
@@ -254,9 +253,9 @@ export default function UsersPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Utilisateurs</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -424,11 +423,7 @@ export default function UsersPage() {
           <TableBody>
             {isLoading
               ? (
-                  <TableRow>
-                    <TableCell colSpan={visibleColumns.size + 1}>
-                      <div className="py-10"><Loader label="Chargement des utilisateurs…" /></div>
-                    </TableCell>
-                  </TableRow>
+                  <LoadingRow colSpan={visibleColumns.size + 1} label="Chargement des utilisateurs…" />
                 )
               : pagination.pageItems.map((user) => {
                   const accountType = detectAccountType(
@@ -532,10 +527,10 @@ export default function UsersPage() {
             <DialogTitle>Offboarder {selectedIds.size} compte(s)</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 min-w-0">
-            <div className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-700 dark:text-amber-300">
+            <Notice compact>
               Pour chaque compte : désactivation, retrait de toutes les licences et de toutes les
               appartenances aux groupes. Opération journalisée, non réversible en bloc.
-            </div>
+            </Notice>
             <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
               <input
                 type="checkbox"

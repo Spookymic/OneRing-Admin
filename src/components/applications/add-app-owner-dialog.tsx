@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,9 +25,8 @@ export function AddAppOwnerDialog({ app, onClose }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
     enabled: app != null,
   });
 

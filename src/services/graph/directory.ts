@@ -1,4 +1,14 @@
 import { graphFetch, graphFetchAll, escapeODataString } from "@/lib/graph";
+import { errorMessage, graphStatus } from "@/lib/api-error";
+
+/** Événement du journal d'audit Entra (champs lus pour retrouver le créateur). */
+interface DirectoryAuditEvent {
+  activityDateTime?: string | null;
+  initiatedBy?: {
+    user?: { userPrincipalName?: string | null; displayName?: string | null } | null;
+    app?: { displayName?: string | null } | null;
+  } | null;
+}
 
 export interface DeletedAccount {
   displayName: string;
@@ -40,8 +50,8 @@ export async function listDeletedUsers(accessToken: string): Promise<DeletedUser
       onPremSid: r.onPremisesSecurityIdentifier ?? null,
       deletedDateTime: r.deletedDateTime ?? null,
     }));
-  } catch (e: any) {
-    console.error("[directory] corbeille (deletedItems) indisponible:", e?.message);
+  } catch (e) {
+    console.error("[directory] corbeille (deletedItems) indisponible:", errorMessage(e));
     throw e;
   }
 }
@@ -93,7 +103,7 @@ export async function getObjectCreator(
     $top: "1",
   });
   try {
-    const data = await graphFetch<{ value: any[] }>(
+    const data = await graphFetch<{ value: DirectoryAuditEvent[] }>(
       accessToken,
       `/auditLogs/directoryAudits?${params}`
     );
@@ -106,9 +116,9 @@ export async function getObjectCreator(
       event.initiatedBy?.app?.displayName ??
       null;
     return { by, at: event.activityDateTime ?? null, supported: true };
-  } catch (error: any) {
+  } catch (error) {
     // 403 = permission AuditLog.Read.All manquante → on le signale explicitement à l'UI
-    if (String(error?.message ?? "").startsWith("[403]")) {
+    if (graphStatus(error) === 403) {
       return { by: null, at: null, supported: false };
     }
     // Autre erreur (réseau…) → best-effort, on reste discret

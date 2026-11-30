@@ -1,5 +1,6 @@
 "use client";
 
+import { groupsQuery, skusQuery, usersQuery } from "@/hooks/use-directory";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,7 +22,6 @@ import { fr } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import type { M365User, M365UserGroup, SignInLog, MailboxSettings, AuthMethodsSummary } from "@/services/graph/users";
 import type { M365Group, GroupType } from "@/services/graph/groups";
-import type { SubscribedSku } from "@/services/graph/licenses";
 import type { DirectoryRole } from "@/services/graph/roles";
 import { getSkuFriendlyName } from "@/lib/license-names";
 import { apiFetch } from "@/lib/api";
@@ -35,6 +35,8 @@ import { IndexProgress } from "@/components/mailboxes/index-progress";
 import { ObjectInfo } from "@/components/common/object-info";
 import { Loader } from "@/components/ui/loader";
 import { ExportButton } from "@/components/ui/export-button";
+import { Notice } from "@/components/ui/notice";
+import { GROUP_TYPE_SHORT, groupTypeOf } from "@/lib/group-kinds";
 
 interface Props {
   user: M365User;
@@ -46,10 +48,11 @@ interface Props {
 
 type Tab = "groups" | "mailboxes" | "licenses" | "signins" | "roles" | "absence";
 
+const GROUP_BADGE_VARIANT = { unified: "default", distribution: "secondary", security: "outline", sharedMailbox: "outline" } as const;
+
 function getGroupTypeLabel(group: M365UserGroup) {
-  if (group.groupTypes?.includes("Unified")) return { label: "M365", variant: "default" as const };
-  if (group.mailEnabled && !group.securityEnabled) return { label: "Distribution", variant: "secondary" as const };
-  return { label: "Sécurité", variant: "outline" as const };
+  const type = groupTypeOf(group);
+  return { label: GROUP_TYPE_SHORT[type], variant: GROUP_BADGE_VARIANT[type] };
 }
 
 function PermissionWarning({ message }: { message: string }) {
@@ -103,9 +106,8 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
     refreshing: sharedMailboxesRefreshing,
   } = useUserSharedMailboxes(user.id, open && tab === "mailboxes");
 
-  const { data: allGroups } = useQuery<(M365Group & { type: GroupType })[]>({
-    queryKey: ["groups"],
-    queryFn: () => apiFetch<(M365Group & { type: GroupType })[]>("/api/groups"),
+  const { data: allGroups } = useQuery({
+    ...groupsQuery,
     enabled: addOpen,
   });
 
@@ -141,7 +143,7 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Retiré du groupe" });
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
@@ -160,14 +162,13 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
       setSearch("");
       setAddOpen(false);
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
   // ── Licences ─────────────────────────────────────────────────────
-  const { data: skus, isLoading: skusLoading } = useQuery<SubscribedSku[]>({
-    queryKey: ["skus"],
-    queryFn: () => apiFetch<SubscribedSku[]>("/api/licenses"),
+  const { data: skus, isLoading: skusLoading } = useQuery({
+    ...skusQuery,
     enabled: open && tab === "licenses",
   });
 
@@ -181,11 +182,11 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
         body: JSON.stringify({ skuId, skuName, action }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Licence mise à jour" });
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
@@ -238,7 +239,7 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
       toast({ title: vars.action === "assign" ? "Rôle attribué" : "Rôle retiré" });
       setConfirmRoleRemove(null);
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
@@ -289,7 +290,7 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
       refetchMailbox();
       toast({ title: "Réponse automatique mise à jour" });
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
@@ -304,7 +305,7 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
       toast({ title: "Message Teams mis à jour" });
       setTeamsError(null);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       setTeamsError(err.message ?? "Erreur");
       toast({ title: "Erreur Teams", description: err.message, variant: "destructive" });
     },
@@ -328,11 +329,11 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
     onSuccess: (_, enabled) => {
       setCurrentEnabled(enabled);
       setConfirmDisable(false);
-      queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: enabled ? "Compte réactivé" : "Compte désactivé" });
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 
@@ -798,10 +799,10 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
                 <PermissionWarning message="La permission AuditLog.Read.All est requise dans l'enregistrement Azure AD (puis reconnexion) pour accéder aux journaux de connexion." />
               )}
               {signInsError && (signInsError as Error).message !== "permission_denied" && (
-                <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
+                <Notice variant="error" className="rounded-lg p-3">
                   <p className="font-medium mb-1">Erreur lors de la récupération</p>
                   <p className="text-xs font-mono break-all">{(signInsError as Error).message}</p>
-                </div>
+                </Notice>
               )}
               {!signInsError && (
                 <p className="text-xs text-foreground/40 mb-3 -mt-2">
@@ -955,10 +956,10 @@ export function UserGroupsSheet({ user, open, onClose, onResetPassword, initialT
                 {mailboxError && (mailboxError as Error).message === "permission_denied" ? (
                   <PermissionWarning message="La permission MailboxSettings.ReadWrite doit être ajoutée dans l'enregistrement Azure AD (Permissions API > Microsoft Graph > Délégué > MailboxSettings.ReadWrite) et le consentement administrateur accordé. Si la permission vient d'être ajoutée, déconnectez-vous puis reconnectez-vous pour actualiser le token." />
                 ) : mailboxError ? (
-                  <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
+                  <Notice variant="error" className="rounded-lg p-3">
                     <p className="font-medium mb-1">Erreur lors de la récupération</p>
                     <p className="text-xs font-mono break-all">{(mailboxError as Error).message}</p>
-                  </div>
+                  </Notice>
                 ) : null}
                 {mailboxLoading && (
                   <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>

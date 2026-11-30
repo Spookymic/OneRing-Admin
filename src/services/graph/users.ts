@@ -1,4 +1,5 @@
 import { graphFetch, graphFetchAll, escapeODataString } from "@/lib/graph";
+import { graphStatus } from "@/lib/api-error";
 
 export interface M365User {
   id: string;
@@ -169,9 +170,9 @@ export async function getUserAuthMethods(
       methods,
       mfaEnabled: methods.some((m) => m.mfaCapable),
     };
-  } catch (error: any) {
+  } catch (error) {
     // 403 = scope/consentement manquant ; on dégrade proprement plutôt que d'échouer
-    if (String(error?.message ?? "").startsWith("[403]")) {
+    if (graphStatus(error) === 403) {
       return { supported: false, methods: [], mfaEnabled: false };
     }
     throw error;

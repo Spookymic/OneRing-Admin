@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import type { M365User } from "@/services/graph/users";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   user: M365User;
@@ -40,8 +41,8 @@ export function ResetPasswordDialog({ user, open, onClose }: Props) {
       toast({ title: "Mot de passe réinitialisé", description: `Le mot de passe de ${user.displayName} a été réinitialisé. L'utilisateur devra le changer à la prochaine connexion.` });
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       onClose();
-    } catch (err: any) {
-      toast({ title: "Erreur", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Erreur", description: errorMessage(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }

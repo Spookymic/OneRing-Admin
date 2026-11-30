@@ -1,5 +1,6 @@
 "use client";
 
+import { usersQuery } from "@/hooks/use-directory";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import type { M365User } from "@/services/graph/users";
 import { apiFetch } from "@/lib/api";
+import { errorMessage } from "@/lib/api-error";
 
 interface Props {
   groupId: string;
@@ -27,9 +29,8 @@ export function AddMemberDialog({ groupId, open, onClose }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: users } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users } = useQuery({
+    ...usersQuery,
   });
 
   const filtered = users
@@ -60,11 +61,11 @@ export function AddMemberDialog({ groupId, open, onClose }: Props) {
         description: `${selectedUser.displayName} a été ajouté en tant que ${role === "owner" ? "propriétaire" : "membre"}.`,
       });
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       const description =
-        err.message === "exchange_forbidden"
+        errorMessage(err) === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis pour modifier cette liste."
-          : err.message;
+          : errorMessage(err);
       toast({ title: "Erreur", description, variant: "destructive" });
     } finally {
       setLoading(false);

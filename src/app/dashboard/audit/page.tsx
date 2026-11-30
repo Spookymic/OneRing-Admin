@@ -10,14 +10,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useCallback } from "react";
-import { Download, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { csvCell } from "@/lib/csv";
+import type { AuditLogEntry, AuditPayload } from "@/lib/audit-types";
 import { ExportButton } from "@/components/ui/export-button";
 import { useSort } from "@/lib/use-sort";
 import { SortableHead } from "@/components/ui/sortable-head";
 import { useAdminSettings } from "@/lib/admin-settings";
 import { useToast } from "@/hooks/use-toast";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 // Doit rester aligné avec ROLLBACKABLE dans /api/audit/[id]/rollback
 const ROLLBACKABLE = new Set([
@@ -58,8 +60,8 @@ const actionLabels: Record<string, { label: string; variant: "default" | "second
 function buildDescription(log: {
   action: string;
   targetName: string;
-  payloadBefore?: Record<string, any>;
-  payloadAfter?: Record<string, any>;
+  payloadBefore?: AuditPayload | null;
+  payloadAfter?: AuditPayload | null;
 }): string {
   const after = log.payloadAfter ?? {};
   const before = log.payloadBefore ?? {};
@@ -177,35 +179,15 @@ function buildDescription(log: {
 
 type AuditSortCol = "createdAt" | "userUpn" | "action";
 
-function exportAuditCSV(logs: any[]) {
-  const header = "Date,Administrateur,Action,Détail";
-  const rows = logs.map((log) => {
-    return [
-      csvCell(format(new Date(log.createdAt), "dd/MM/yyyy HH:mm", { locale: fr })),
-      csvCell(log.userUpn ?? ""),
-      csvCell(actionLabels[log.action]?.label ?? log.action ?? ""),
-      csvCell(buildDescription(log)),
-    ].join(",");
-  });
-  const csv = [header, ...rows].join("\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `historique-${format(new Date(), "yyyy-MM-dd")}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export default function AuditPage() {
   const { settings } = useAdminSettings();
   const days = settings.auditRetentionDays;
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: logs, isLoading, error } = useQuery<any[]>({
+  const { data: logs, isLoading, error } = useQuery({
     queryKey: ["audit", days],
-    queryFn: () => apiFetch<any[]>(`/api/audit${days > 0 ? `?days=${days}` : ""}`),
+    queryFn: () => apiFetch<AuditLogEntry[]>(`/api/audit${days > 0 ? `?days=${days}` : ""}`),
     refetchInterval: 30000,
   });
 
@@ -215,7 +197,7 @@ export default function AuditPage() {
       queryClient.invalidateQueries(); // rafraîchit audit + utilisateurs/groupes/licences
       toast({ title: "Action annulée", description: data?.summary });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       const description =
         err.message === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis."
@@ -224,13 +206,13 @@ export default function AuditPage() {
     },
   });
 
-  function handleRollback(log: any) {
+  function handleRollback(log: AuditLogEntry) {
     if (window.confirm(`Annuler cette action : « ${buildDescription(log)} » ?\nL'opération inverse sera exécutée et journalisée.`)) {
       rollback.mutate(log.id);
     }
   }
 
-  const getAuditSortVal = useCallback((log: any, column: AuditSortCol): string => {
+  const getAuditSortVal = useCallback((log: AuditLogEntry, column: AuditSortCol): string => {
     switch (column) {
       case "createdAt": return log.createdAt ?? "";
       case "userUpn":   return log.userUpn ?? "";
@@ -239,7 +221,7 @@ export default function AuditPage() {
     }
   }, []);
 
-  const { sorted, col: sortCol, dir: sortDir, toggle: toggleSort } = useSort<any, AuditSortCol>(
+  const { sorted, col: sortCol, dir: sortDir, toggle: toggleSort } = useSort<AuditLogEntry, AuditSortCol>(
     logs ?? [],
     getAuditSortVal
   );
@@ -248,9 +230,9 @@ export default function AuditPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Historique des modifications</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -339,11 +321,7 @@ export default function AuditPage() {
                   </TableRow>
                 ))}
             {!isLoading && logs?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center text-gray-400 py-8">
-                  Aucune modification enregistrée
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={5}>Aucune modification enregistrée</EmptyRow>
             )}
           </TableBody>
         </Table>

@@ -22,6 +22,7 @@ import {
   type CopilotUserStatus,
 } from "@/lib/copilot";
 import { HBarChart, Meter, StatTile } from "@/components/copilot/viz";
+import { Notice } from "@/components/ui/notice";
 
 const STATUS_STYLE: Record<CopilotUserStatus, { icon: typeof CheckCircle; className: string }> = {
   active: { icon: CheckCircle, className: "text-green-700 dark:text-green-400" },
@@ -101,14 +102,14 @@ export function CopilotUsageTab() {
   if (isLoading) return <div className="py-16"><Loader label="Chargement du rapport Copilot…" /></div>;
   if (error) {
     return (
-      <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+      <Notice variant="error">
         Erreur : {(error as Error).message}
-      </div>
+      </Notice>
     );
   }
   if (data?.supported === false) {
     return (
-      <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+      <Notice>
         <div className="flex items-center gap-2 font-medium mb-1">
           <AlertTriangle className="h-4 w-4 shrink-0" /> Rapport indisponible
         </div>
@@ -116,7 +117,7 @@ export function CopilotUsageTab() {
           La permission Microsoft Graph <code>Reports.Read.All</code> et un rôle de lecture des rapports
           (Lecteur de rapports, Administrateur IA, Administrateur général…) sont requis.
         </p>
-      </div>
+      </Notice>
     );
   }
   if (!data) return null;

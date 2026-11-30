@@ -15,6 +15,8 @@ import { useSort } from "@/lib/use-sort";
 import { ExportButton } from "@/components/ui/export-button";
 import type { SharePointSite } from "@/services/graph/reports";
 import type { SpoSiteSettings } from "@/services/sharepoint/site-settings";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow } from "@/components/ui/table-state-rows";
 
 type SiteRow = SharePointSite & { settings: SpoSiteSettings | null };
 type SortCol = "name" | "kind" | "storageUsed" | "fileCount" | "pageViewCount" | "lastActivityDate";
@@ -89,9 +91,9 @@ export default function SharePointSitesPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Sites SharePoint</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
@@ -107,13 +109,13 @@ export default function SharePointSitesPage() {
       </div>
 
       {data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           <div className="flex items-center gap-2 font-medium mb-1">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Rapport indisponible
           </div>
           <p className="text-xs">La permission <code>Reports.Read.All</code> doit être accordée (puis reconnexion).</p>
-        </div>
+        </Notice>
       ) : (
         <>
           <div className="flex gap-3 mb-4">
@@ -223,11 +225,7 @@ export default function SharePointSitesPage() {
                     </TableRow>
                   ))}
                   {sorted.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center text-foreground/40 py-8">
-                        Aucun site.
-                      </TableCell>
-                    </TableRow>
+                    <EmptyRow colSpan={7}>Aucun site.</EmptyRow>
                   )}
                 </TableBody>
               </Table>

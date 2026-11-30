@@ -1,5 +1,6 @@
 "use client";
 
+import { skusQuery, usersQuery } from "@/hooks/use-directory";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -15,7 +16,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Users, UserPlus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import type { M365User } from "@/services/graph/users";
 import type { SubscribedSku } from "@/services/graph/licenses";
 import { getSkuFriendlyName } from "@/lib/license-names";
 import { apiFetch } from "@/lib/api";
@@ -31,14 +31,12 @@ export default function LicensesPage() {
   const [search, setSearch] = useState("");
   const [addSearch, setAddSearch] = useState("");
 
-  const { data: skus, isLoading: skusLoading } = useQuery<SubscribedSku[]>({
-    queryKey: ["skus"],
-    queryFn: () => apiFetch<SubscribedSku[]>("/api/licenses"),
+  const { data: skus, isLoading: skusLoading } = useQuery({
+    ...skusQuery,
   });
 
-  const { data: users, isLoading: usersLoading } = useQuery<M365User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch<M365User[]>("/api/users"),
+  const { data: users, isLoading: usersLoading } = useQuery({
+    ...usersQuery,
     enabled: !!selectedSku,
   });
 
@@ -64,12 +62,12 @@ export default function LicensesPage() {
         body: JSON.stringify({ skuId, skuName, action }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-      queryClient.invalidateQueries({ queryKey: ["skus"] });
+      queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
+      queryClient.invalidateQueries({ queryKey: skusQuery.queryKey });
       queryClient.invalidateQueries({ queryKey: ["audit"] });
       toast({ title: "Licence mise à jour" });
     },
-    onError: (err: any) =>
+    onError: (err: Error) =>
       toast({ title: "Erreur", description: err.message, variant: "destructive" }),
   });
 

@@ -7,8 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Loader } from "@/components/ui/loader";
-import { format, formatDistanceToNow } from "date-fns";
+import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { apiFetch } from "@/lib/api";
 import { ExportButton } from "@/components/ui/export-button";
@@ -24,6 +23,10 @@ import { Button } from "@/components/ui/button";
 import { Trash2, UserPlus } from "lucide-react";
 import { AddAppOwnerDialog } from "@/components/applications/add-app-owner-dialog";
 import { RemoveSecretDialog, type SecretToRemove } from "@/components/applications/remove-secret-dialog";
+import { Notice } from "@/components/ui/notice";
+import { EmptyRow, LoadingRow } from "@/components/ui/table-state-rows";
+import { FilterChip } from "@/components/ui/filter-chip";
+import { formatDate, timeAgo } from "@/lib/format";
 
 interface Cred {
   appObjectId: string;
@@ -84,14 +87,12 @@ const USAGE_BADGE: Record<UsageStatus, string> = {
   unknown: "bg-foreground/5 text-foreground/40",
 };
 
-const fmtDate = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd/MM/yyyy") : "");
-const ago = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: true, locale: fr });
 
 /** Résumé de l'activité de l'application : dernière connexion et nature (applicative / déléguée). */
 function appActivityText(a: AppSignInActivity | null | undefined): string {
   if (!a?.lastSignIn) return "Application : aucune connexion enregistrée";
   const kinds = [a.lastAppOnly && "applicative", a.lastDelegated && "au nom d'utilisateurs"].filter(Boolean).join(" et ");
-  return `Application connectée ${ago(a.lastSignIn)}${kinds ? ` (${kinds})` : ""}`;
+  return `Application connectée ${timeAgo(a.lastSignIn)}${kinds ? ` (${kinds})` : ""}`;
 }
 
 export default function CredentialsPage() {
@@ -139,23 +140,15 @@ export default function CredentialsPage() {
     return (
       <div>
         <h2 className="text-2xl font-bold mb-4">Secrets &amp; certificats</h2>
-        <div className="rounded-md border bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 p-4 text-red-700 dark:text-red-300 text-sm">
+        <Notice variant="error">
           Erreur : {(error as Error).message}
-        </div>
+        </Notice>
       </div>
     );
   }
 
   const chip = (id: Filter, label: string, count?: number) => (
-    <button
-      type="button"
-      onClick={() => setFilter(id)}
-      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-        filter === id ? "border-primary bg-primary/10 text-primary" : "hover:bg-foreground/5 text-foreground/70"
-      }`}
-    >
-      {label}{count != null ? ` (${count})` : ""}
-    </button>
+    <FilterChip id={id} current={filter} onSelect={setFilter} label={label} count={count} />
   );
 
   return (
@@ -199,23 +192,23 @@ export default function CredentialsPage() {
               rows: creds.map((c) => ({
                 app: c.appName,
                 appId: c.appId,
-                created: fmtDate(c.appCreatedDateTime),
-                creator: c.appCreator ? `${c.appCreator.by} (${fmtDate(c.appCreator.at)})` : "",
+                created: formatDate(c.appCreatedDateTime),
+                creator: c.appCreator ? `${c.appCreator.by} (${formatDate(c.appCreator.at)})` : "",
                 owners: ownerNames(c) || "(aucun)",
                 type: c.type === "certificate" ? "Certificat" : "Secret",
                 nom: c.name ?? "",
                 keyId: c.keyId ?? "",
-                start: fmtDate(c.startDateTime),
+                start: formatDate(c.startDateTime),
                 exp: format(new Date(c.endDateTime), "dd/MM/yyyy"),
                 validity: c.validityDays ?? "",
                 longLived: c.longLived ? "Oui" : "",
                 jours: c.daysLeft,
-                used: fmtDate(c.lastUsed),
+                used: formatDate(c.lastUsed),
                 usage: USAGE_STATUS_LABELS[c.usage ?? "unknown"],
                 renew: renew(c) ? "Oui" : "",
-                appLast: fmtDate(c.app?.lastSignIn),
-                appOnly: fmtDate(c.app?.lastAppOnly),
-                appDeleg: fmtDate(c.app?.lastDelegated),
+                appLast: formatDate(c.app?.lastSignIn),
+                appOnly: formatDate(c.app?.lastAppOnly),
+                appDeleg: formatDate(c.app?.lastDelegated),
               })),
             }]}
           />
@@ -223,16 +216,16 @@ export default function CredentialsPage() {
       </div>
 
       {data?.supported === false ? (
-        <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-4 text-amber-700 dark:text-amber-300 text-sm">
+        <Notice>
           Lecture des applications indisponible — le droit Directory/Application est requis sur le compte connecté.
-        </div>
+        </Notice>
       ) : (
         <>
           {data && !usageOn && (
-            <div className="rounded-md border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 p-3 mb-4 text-amber-700 dark:text-amber-300 text-sm">
+            <Notice className="p-3 mb-4">
               Dernière utilisation indisponible : le compte connecté doit avoir un rôle de lecture des rapports
               (Lecteur général, Lecteur sécurité…) et la permission AuditLog.Read.All.
-            </div>
+            </Notice>
           )}
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <Input
@@ -285,11 +278,7 @@ export default function CredentialsPage() {
               <TableBody>
                 {isLoading
                   ? (
-                      <TableRow>
-                        <TableCell colSpan={7}>
-                          <div className="py-10"><Loader label="Chargement des secrets & certificats…" /></div>
-                        </TableCell>
-                      </TableRow>
+                      <LoadingRow colSpan={7} label="Chargement des secrets & certificats…" />
                     )
                   : creds.map((c, i) => (
                       <TableRow key={`${c.appObjectId}-${c.keyId ?? i}`}>
@@ -328,7 +317,7 @@ export default function CredentialsPage() {
                               <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${USAGE_BADGE[c.usage ?? "unknown"]}`}>
                                 {USAGE_STATUS_LABELS[c.usage ?? "unknown"]}
                               </span>
-                              {c.lastUsed && <span className="text-xs text-foreground/50">{ago(c.lastUsed)}</span>}
+                              {c.lastUsed && <span className="text-xs text-foreground/50">{timeAgo(c.lastUsed)}</span>}
                               {renew(c) && (
                                 <span className="text-[11px] font-medium text-red-600">À renouveler en priorité</span>
                               )}
@@ -354,11 +343,7 @@ export default function CredentialsPage() {
                       </TableRow>
                     ))}
                 {!isLoading && creds.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-gray-400 py-8">
-                      Aucun secret / certificat.
-                    </TableCell>
-                  </TableRow>
+                  <EmptyRow colSpan={7}>Aucun secret / certificat.</EmptyRow>
                 )}
               </TableBody>
             </Table>
