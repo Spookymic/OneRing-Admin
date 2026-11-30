@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/services/audit";
+import { auditActor, errorResponse } from "@/lib/api-route";
 
 // Liste des comptes admin locaux
 export async function GET() {
@@ -46,8 +47,7 @@ export async function POST(req: NextRequest) {
       create: { username: parsed.data.username, passwordHash },
     });
     await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
+      ...auditActor(session),
       action: "LOCAL_ADMIN_SET",
       targetId: parsed.data.username,
       targetName: parsed.data.username,
@@ -56,9 +56,8 @@ export async function POST(req: NextRequest) {
       payloadAfter: { username: parsed.data.username },
     });
     return NextResponse.json({ success: true, username: parsed.data.username });
-  } catch (error: any) {
-    console.error("[/api/admin/local-admin POST]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return errorResponse(error, "admin/local-admin POST");
   }
 }
 
@@ -85,8 +84,7 @@ export async function DELETE(req: NextRequest) {
       deletedLabel = admin.username;
     }
     await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
+      ...auditActor(session),
       action: "LOCAL_ADMIN_DELETE",
       targetId: id ?? "all",
       targetName: deletedLabel,
@@ -95,8 +93,7 @@ export async function DELETE(req: NextRequest) {
       payloadAfter: {},
     });
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("[/api/admin/local-admin DELETE]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return errorResponse(error, "admin/local-admin DELETE");
   }
 }

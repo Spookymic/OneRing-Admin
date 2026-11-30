@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { generateTotpSecret, totpKeyUri, verifyTotp } from "@/lib/totp";
 import { encryptSecret, decryptSecret } from "@/lib/crypto";
 import { logAudit } from "@/services/audit";
+import { errorResponse } from "@/lib/api-route";
 
 /**
  * Gestion self-service de la 2FA (TOTP) par l'administrateur local connecté.
@@ -123,8 +124,7 @@ export async function POST(req: NextRequest) {
       payloadAfter: { totpEnabled: false },
     });
     return NextResponse.json({ success: true, enabled: false });
-  } catch (error: any) {
-    console.error("[/api/admin/local-admin/totp POST]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return errorResponse(error, "admin/local-admin/totp POST");
   }
 }

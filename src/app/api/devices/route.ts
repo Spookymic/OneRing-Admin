@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
+import { ApiError, errorMessage, graphStatus } from "@/lib/api-error";
 import {
   listEntraDevices, listIntuneDevices, listAutopilotDevices,
   type EntraDevice, type IntuneDevice, type AutopilotDevice,
@@ -36,18 +35,13 @@ const newer = (a: string | null, b: string | null): string | null => {
 async function safe<T>(fn: () => Promise<T[]>): Promise<{ items: T[]; supported: boolean }> {
   try {
     return { items: await fn(), supported: true };
-  } catch (e: any) {
-    if (String(e?.message ?? "").startsWith("[403]")) return { items: [], supported: false };
+  } catch (e) {
+    if (graphStatus(e) === 403) return { items: [], supported: false };
     throw e;
   }
 }
 
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const token = session.accessToken;
+export const GET = graphRoute({ name: "devices GET" }, async ({ token }) => {
   try {
     const [entra, intune, autopilot, users] = await Promise.all([
       safe<EntraDevice>(() => listEntraDevices(token)),
@@ -152,12 +146,12 @@ export async function GET() {
 
     machines.sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
 
-    return NextResponse.json({
+    return {
       supported: { entra: entra.supported, intune: intune.supported, autopilot: autopilot.supported },
       machines,
-    });
-  } catch (error: any) {
-    console.error("[/api/devices GET]", error?.message);
-    return NextResponse.json({ error: "Erreur lors de la récupération des appareils." }, { status: 500 });
+    };
+  } catch (error) {
+    console.error("[/api/devices GET]", errorMessage(error));
+    throw new ApiError(500, "Erreur lors de la récupération des appareils.");
   }
-}
+});

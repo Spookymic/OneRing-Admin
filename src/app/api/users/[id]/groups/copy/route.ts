@@ -1,11 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute, idParams } from "@/lib/api-route";
+import { ApiError, errorMessage } from "@/lib/api-error";
 import { getUser, listUserMemberOf } from "@/services/graph/users";
 import { addGroupMember, isExchangeManagedGroup } from "@/services/graph/groups";
 import { setDistributionGroupMember } from "@/services/exchange/distribution-groups";
-import { isExchangeAdmin } from "@/lib/exchange-guard";
+import { isExchangeAdmin } from "@/lib/admin-guard";
 import { logAudit } from "@/services/audit";
 import { getNonCopyableReason, type GroupCopyReport, type GroupCopyResult } from "@/lib/group-copy";
 
@@ -25,25 +24,13 @@ function isAlreadyMemberError(message: string): boolean {
  * Copie les appartenances directes aux groupes de l'utilisateur [id] vers `targetUserId`.
  * Les groupes déjà attribués à la cible ne sont pas modifiés et figurent dans le rapport final.
  */
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id: sourceId } = await params;
-  const parsed = schema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  const { targetUserId, groupIds } = parsed.data;
-  if (targetUserId === sourceId) {
-    return NextResponse.json({ error: "La source et la cible doivent être différentes." }, { status: 400 });
-  }
+export const POST = graphRoute(
+  { name: "users/[id]/groups/copy POST", params: idParams, body: schema },
+  async ({ token, params: { id: sourceId }, body: { targetUserId, groupIds }, actor }) => {
+    if (targetUserId === sourceId) {
+      throw new ApiError(400, "La source et la cible doivent être différentes.");
+    }
 
-  const token = session.accessToken;
-  const actor = session.user.email;
-
-  try {
     const [source, target, sourceGroups, targetGroups] = await Promise.all([
       getUser(token, sourceId),
       getUser(token, targetUserId),
@@ -90,7 +77,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await addGroupMember(token, g.id, targetUserId);
         }
       } catch (e: unknown) {
-        const message = e instanceof Error ? e.message : String(e);
+        const message = errorMessage(e);
         results.push(
           isAlreadyMemberError(message)
             ? { ...base, status: "already" }
@@ -102,8 +89,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       results.push({ ...base, status: "added" });
       // Une entrée par ajout : annulable individuellement depuis le journal d'audit.
       await logAudit({
-        userId: actor,
-        userUpn: actor,
+        ...actor,
         action: exchange ? "DL_MEMBER_ADD" : "GROUP_MEMBER_ADD",
         targetId: targetUserId,
         targetName: target.displayName,
@@ -121,8 +107,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const count = (s: GroupCopyResult["status"]) => results.filter((r) => r.status === s).length;
     await logAudit({
-      userId: actor,
-      userUpn: actor,
+      ...actor,
       action: "USER_GROUPS_COPY",
       targetId: targetUserId,
       targetName: target.displayName,
@@ -144,10 +129,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       targetName: target.displayName,
       results,
     };
-    return NextResponse.json(report);
-  } catch (error: unknown) {
-    console.error("[/api/users/[id]/groups/copy POST]", error);
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return report;
   }
-}
+);

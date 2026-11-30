@@ -1,28 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute, idParams } from "@/lib/api-route";
 import { listUserMemberOf } from "@/services/graph/users";
 import { addGroupMember, removeGroupMember, addGroupOwner, removeGroupOwner, getGroupBasic, isExchangeManagedGroup } from "@/services/graph/groups";
 import { getUser } from "@/services/graph/users";
 import { logAudit } from "@/services/audit";
-import { isExchangeAdmin } from "@/lib/exchange-guard";
+import { requireExchangeAdmin } from "@/lib/admin-guard";
 import { setDistributionGroupMember, setDistributionGroupOwner } from "@/services/exchange/distribution-groups";
 
-export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  try {
-    const groups = await listUserMemberOf(session.accessToken, id);
-    return NextResponse.json(groups);
-  } catch (error: any) {
-    console.error("[/api/users/[id]/groups GET]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+export const GET = graphRoute(
+  { name: "users/[id]/groups GET", params: idParams },
+  ({ token, params: { id } }) => listUserMemberOf(token, id)
+);
 
 const schema = z.object({
   groupId: z.string().min(1),
@@ -30,20 +18,9 @@ const schema = z.object({
   role: z.enum(["member", "owner"]).default("member"),
 });
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  const body = await req.json();
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  try {
-    const token = session.accessToken;
-    const { groupId, action, role } = parsed.data;
+export const POST = graphRoute(
+  { name: "users/[id]/groups POST", params: idParams, body: schema },
+  async ({ token, params: { id }, body: { groupId, action, role }, actor }) => {
     const [group, user] = await Promise.all([
       getGroupBasic(token, groupId),
       getUser(token, id),
@@ -51,9 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Listes de distribution / groupes mail-enabled : membres via pont Exchange (pas Graph).
     if (isExchangeManagedGroup(group)) {
-      if (!(await isExchangeAdmin(token))) {
-        return NextResponse.json({ error: "exchange_forbidden" }, { status: 403 });
-      }
+      await requireExchangeAdmin(token);
       const groupSmtp = group.mail ?? groupId;
       const member = user.userPrincipalName ?? user.mail ?? id;
       if (role === "owner") {
@@ -62,8 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await setDistributionGroupMember({ groupSmtp, member, action });
       }
       await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
+        ...actor,
         action:
           role === "owner"
             ? action === "add" ? "DL_OWNER_ADD" : "DL_OWNER_REMOVE"
@@ -74,7 +48,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         payloadBefore: action === "remove" ? { groupId, groupName: group.displayName, role } : {},
         payloadAfter: action === "add" ? { groupId, groupName: group.displayName, role } : {},
       });
-      return NextResponse.json({ success: true });
+      return { success: true };
     }
 
     if (action === "add") {
@@ -84,8 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await addGroupMember(token, groupId, id);
       }
       await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
+        ...actor,
         action: role === "owner" ? "GROUP_OWNER_ADD" : "GROUP_MEMBER_ADD",
         targetId: id,
         targetName: user.displayName,
@@ -100,8 +73,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await removeGroupMember(token, groupId, id);
       }
       await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
+        ...actor,
         action: role === "owner" ? "GROUP_OWNER_REMOVE" : "GROUP_MEMBER_REMOVE",
         targetId: id,
         targetName: user.displayName,
@@ -111,9 +83,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     }
 
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("[/api/users/[id]/groups POST]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return { success: true };
   }
-}
+);

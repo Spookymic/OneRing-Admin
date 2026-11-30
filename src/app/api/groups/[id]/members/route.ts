@@ -1,108 +1,80 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute, idParams } from "@/lib/api-route";
+import { ApiError, errorMessage } from "@/lib/api-error";
+import { requireExchangeAdmin } from "@/lib/admin-guard";
 import { listGroupMembers, addGroupMember, removeGroupMember, getGroupBasic, isExchangeManagedGroup } from "@/services/graph/groups";
 import { getUser } from "@/services/graph/users";
 import { logAudit } from "@/services/audit";
-import { isExchangeAdmin } from "@/lib/exchange-guard";
 import { setDistributionGroupMember } from "@/services/exchange/distribution-groups";
 
-export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  try {
-    const members = await listGroupMembers(session.accessToken, id);
-    return NextResponse.json(members);
-  } catch (error: any) {
-    console.error("[/api/groups/[id]/members GET]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+export const GET = graphRoute(
+  { name: "groups/[id]/members GET", params: idParams },
+  ({ token, params: { id } }) => listGroupMembers(token, id)
+);
 
 const schema = z.object({
   userId: z.string().min(1),
   action: z.enum(["add", "remove"]),
 });
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  const body = await req.json();
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  try {
-    const token = session.accessToken;
-    const [group, user] = await Promise.all([
-      getGroupBasic(token, id),
-      getUser(token, parsed.data.userId),
-    ]);
+/** Groupe géré par Exchange (on-premise, synchronisé…) : modification impossible ici → 422 `exchange_managed`. */
+const EXCHANGE_MANAGED = /on-premise|hosted on|inactive|MailboxNotEnabled/;
 
-    // Listes de distribution / groupes mail-enabled : Graph ne gère pas les membres → pont Exchange.
-    if (isExchangeManagedGroup(group)) {
-      // Canal app-only : on réimpose les droits du compte connecté (cf. ADR-001 §4)
-      if (!(await isExchangeAdmin(token))) {
-        return NextResponse.json({ error: "exchange_forbidden" }, { status: 403 });
+export const POST = graphRoute(
+  { name: "groups/[id]/members POST", params: idParams, body: schema },
+  async ({ token, params: { id }, body: { userId, action }, actor }) => {
+    try {
+      const [group, user] = await Promise.all([getGroupBasic(token, id), getUser(token, userId)]);
+
+      // Listes de distribution / groupes mail-enabled : Graph ne gère pas les membres → pont Exchange.
+      if (isExchangeManagedGroup(group)) {
+        // Canal app-only : on réimpose les droits du compte connecté (cf. ADR-001 §4)
+        await requireExchangeAdmin(token);
+        const groupSmtp = group.mail ?? id;
+        const member = user.userPrincipalName ?? user.mail ?? userId;
+        await setDistributionGroupMember({ groupSmtp, member, action });
+        await logAudit({
+          ...actor,
+          action: action === "add" ? "DL_MEMBER_ADD" : "DL_MEMBER_REMOVE",
+          targetId: id,
+          targetName: group.displayName,
+          targetType: "Group",
+          payloadBefore: action === "remove" ? { removedMember: member, removedUserName: user.displayName } : {},
+          payloadAfter: action === "add" ? { addedMember: member, addedUserName: user.displayName } : {},
+        });
+        return { success: true };
       }
-      const groupSmtp = group.mail ?? id;
-      const member = user.userPrincipalName ?? user.mail ?? parsed.data.userId;
-      await setDistributionGroupMember({ groupSmtp, member, action: parsed.data.action });
-      await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
-        action: parsed.data.action === "add" ? "DL_MEMBER_ADD" : "DL_MEMBER_REMOVE",
-        targetId: id,
-        targetName: group.displayName,
-        targetType: "Group",
-        payloadBefore:
-          parsed.data.action === "remove" ? { removedMember: member, removedUserName: user.displayName } : {},
-        payloadAfter:
-          parsed.data.action === "add" ? { addedMember: member, addedUserName: user.displayName } : {},
-      });
-      return NextResponse.json({ success: true });
-    }
 
-    if (parsed.data.action === "add") {
-      await addGroupMember(token, id, parsed.data.userId);
-      await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
-        action: "GROUP_MEMBER_ADD",
-        targetId: id,
-        targetName: group.displayName,
-        targetType: "Group",
-        payloadBefore: {},
-        payloadAfter: { addedUserId: parsed.data.userId, addedUserName: user.displayName },
-      });
-    } else {
-      await removeGroupMember(token, id, parsed.data.userId);
-      await logAudit({
-        userId: session.user.email,
-        userUpn: session.user.email,
-        action: "GROUP_MEMBER_REMOVE",
-        targetId: id,
-        targetName: group.displayName,
-        targetType: "Group",
-        payloadBefore: { removedUserId: parsed.data.userId, removedUserName: user.displayName },
-        payloadAfter: {},
-      });
+      if (action === "add") {
+        await addGroupMember(token, id, userId);
+        await logAudit({
+          ...actor,
+          action: "GROUP_MEMBER_ADD",
+          targetId: id,
+          targetName: group.displayName,
+          targetType: "Group",
+          payloadBefore: {},
+          payloadAfter: { addedUserId: userId, addedUserName: user.displayName },
+        });
+      } else {
+        await removeGroupMember(token, id, userId);
+        await logAudit({
+          ...actor,
+          action: "GROUP_MEMBER_REMOVE",
+          targetId: id,
+          targetName: group.displayName,
+          targetType: "Group",
+          payloadBefore: { removedUserId: userId, removedUserName: user.displayName },
+          payloadAfter: {},
+        });
+      }
+      return { success: true };
+    } catch (error) {
+      if (!(error instanceof ApiError) && EXCHANGE_MANAGED.test(errorMessage(error))) {
+        console.error("[/api/groups/[id]/members POST]", errorMessage(error).slice(0, 300));
+        throw new ApiError(422, "exchange_managed");
+      }
+      throw error;
     }
-
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("[/api/groups/[id]/members POST]", error);
-    const msg: string = error.message ?? "";
-    if (msg.includes("on-premise") || msg.includes("hosted on") || msg.includes("inactive") || msg.includes("MailboxNotEnabled")) {
-      return NextResponse.json({ error: "exchange_managed" }, { status: 422 });
-    }
-    return NextResponse.json({ error: msg }, { status: 500 });
   }
-}
+);

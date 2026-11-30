@@ -1,38 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute, idParams } from "@/lib/api-route";
+import { errorMessage } from "@/lib/api-error";
 import { getUser, listUserMemberOf, updateUserEnabled } from "@/services/graph/users";
 import { removeGroupMember, isExchangeManagedGroup } from "@/services/graph/groups";
 import { removeLicense } from "@/services/graph/licenses";
-import { isExchangeAdmin } from "@/lib/exchange-guard";
+import { requireExchangeAdmin } from "@/lib/admin-guard";
 import { setDistributionGroupMember } from "@/services/exchange/distribution-groups";
 import { convertToSharedMailbox } from "@/services/exchange/shared-mailboxes";
 import { logAudit } from "@/services/audit";
 
-const schema = z.object({ convertToShared: z.boolean().default(false) });
+// Corps absent ou illisible = options par défaut (comme avant la refonte).
+const schema = z.preprocess(
+  (v) => v ?? {},
+  z.object({ convertToShared: z.boolean().default(false) })
+);
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  const parsed = schema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  const { convertToShared } = parsed.data;
-  const token = session.accessToken;
-
-  try {
+export const POST = graphRoute(
+  { name: "users/[id]/offboard", params: idParams, body: schema },
+  async ({ token, params: { id }, body: { convertToShared }, actor }) => {
     const [user, groups] = await Promise.all([getUser(token, id), listUserMemberOf(token, id)]);
     const member = user.userPrincipalName ?? user.mail ?? id;
 
     const needsExchange = convertToShared || groups.some((g) => isExchangeManagedGroup(g));
-    if (needsExchange && !(await isExchangeAdmin(token))) {
-      return NextResponse.json({ error: "exchange_forbidden" }, { status: 403 });
-    }
+    if (needsExchange) await requireExchangeAdmin(token);
 
     const errors: string[] = [];
     let converted = false;
@@ -44,8 +34,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       try {
         await convertToSharedMailbox(member);
         converted = true;
-      } catch (e: any) {
-        errors.push(`Conversion en boîte partagée : ${e.message}`);
+      } catch (e) {
+        errors.push(`Conversion en boîte partagée : ${errorMessage(e)}`);
       }
     }
 
@@ -54,8 +44,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       try {
         await removeLicense(token, id, lic.skuId);
         licensesRemoved++;
-      } catch (e: any) {
-        errors.push(`Licence ${lic.skuId} : ${e.message}`);
+      } catch (e) {
+        errors.push(`Licence ${lic.skuId} : ${errorMessage(e)}`);
       }
     }
 
@@ -68,21 +58,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await removeGroupMember(token, g.id, id);
         }
         groupsRemoved++;
-      } catch (e: any) {
-        errors.push(`Groupe ${g.displayName} : ${e.message}`);
+      } catch (e) {
+        errors.push(`Groupe ${g.displayName} : ${errorMessage(e)}`);
       }
     }
 
     // 4. Désactivation du compte
     try {
       await updateUserEnabled(token, id, false);
-    } catch (e: any) {
-      errors.push(`Désactivation : ${e.message}`);
+    } catch (e) {
+      errors.push(`Désactivation : ${errorMessage(e)}`);
     }
 
     await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
+      ...actor,
       action: "USER_OFFBOARD",
       targetId: id,
       targetName: user.displayName,
@@ -91,9 +80,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       payloadAfter: { converted, licensesRemoved, groupsRemoved, convertRequested: convertToShared },
     });
 
-    return NextResponse.json({ success: true, converted, licensesRemoved, groupsRemoved, errors });
-  } catch (error: any) {
-    console.error("[/api/users/[id]/offboard]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return { success: true, converted, licensesRemoved, groupsRemoved, errors };
   }
-}
+);

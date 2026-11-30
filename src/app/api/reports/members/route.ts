@@ -1,7 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
 import { listGroupMembersDetailed, type ReportMember } from "@/services/graph/groups";
 
 const schema = z.object({
@@ -35,28 +33,18 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
   return out;
 }
 
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const parsed = schema.safeParse(await req.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  const token = session.accessToken;
-  try {
-    const entities = await inBatches(parsed.data.entities, 5, async (e): Promise<MembersReportEntity> => {
+// Une erreur par groupe n'interrompt pas le rapport : elle est renvoyée dans l'entité concernée.
+export const POST = graphRoute(
+  { name: "reports/members POST", body: schema },
+  async ({ token, body }) => {
+    const entities = await inBatches(body.entities, 5, async (e): Promise<MembersReportEntity> => {
       try {
         const members = await listGroupMembersDetailed(token, e.id);
         return { id: e.id, name: e.name, type: e.type, members };
-      } catch (err: any) {
-        return { id: e.id, name: e.name, type: e.type, members: [], error: err?.message ?? "Erreur" };
+      } catch (err) {
+        return { id: e.id, name: e.name, type: e.type, members: [], error: err instanceof Error ? err.message : "Erreur" };
       }
     });
-    return NextResponse.json({ entities });
-  } catch (error: any) {
-    console.error("[/api/reports/members POST]", error?.message);
-    return NextResponse.json({ error: "Erreur lors de la génération du rapport." }, { status: 500 });
+    return { entities };
   }
-}
+);

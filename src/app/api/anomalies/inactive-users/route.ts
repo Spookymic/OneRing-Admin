@@ -1,6 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
 import { graphFetchAll } from "@/lib/graph";
 
 interface RawUser {
@@ -20,23 +18,19 @@ interface RawUser {
  * Basé sur signInActivity → nécessite AuditLog.Read.All + une licence Entra Premium sur le tenant.
  * Renvoie { supported:false } si l'API n'est pas disponible (pas de premium / pas de droit).
  */
-export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "anomalies/inactive-users GET" }, async ({ req, token }) => {
   const days = Number(req.nextUrl.searchParams.get("days")) || 90;
   const cutoff = Date.now() - days * 86_400_000;
 
   let users: RawUser[];
   try {
     users = await graphFetchAll<RawUser>(
-      session.accessToken,
+      token,
       "/users?$select=id,displayName,userPrincipalName,accountEnabled,assignedLicenses,signInActivity&$top=999"
     );
   } catch {
     // signInActivity indisponible (tenant sans premium ou droit manquant)
-    return NextResponse.json({ supported: false, days, users: [] });
+    return { supported: false, days, users: [] };
   }
 
   const inactive = users
@@ -61,5 +55,5 @@ export async function GET(req: NextRequest) {
     }))
     .sort((a, b) => (a.lastSignIn ?? "").localeCompare(b.lastSignIn ?? ""));
 
-  return NextResponse.json({ supported: true, days, users: inactive });
-}
+  return { supported: true, days, users: inactive };
+});

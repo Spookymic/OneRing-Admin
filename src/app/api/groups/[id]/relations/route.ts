@@ -1,6 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute, idParams } from "@/lib/api-route";
 import {
   getGroupBasic,
   isExchangeManagedGroup,
@@ -30,16 +28,10 @@ function typeFromRecipient(rtd: string): GroupType {
  * - direction=children : groupes membres de ce groupe (descendance)
  * - direction=parents  : groupes dont ce groupe est membre (vue inversée « membre de »)
  */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
-  const { id } = await params;
-  const direction = req.nextUrl.searchParams.get("direction") === "parents" ? "parents" : "children";
-  const token = session.accessToken;
-
-  try {
+export const GET = graphRoute(
+  { name: "groups/[id]/relations GET", params: idParams },
+  async ({ req, token, params: { id } }) => {
+    const direction = req.nextUrl.searchParams.get("direction") === "parents" ? "parents" : "children";
     let nodes: GroupNode[];
 
     if (direction === "parents") {
@@ -79,9 +71,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     nodes.sort((a, b) => a.displayName.localeCompare(b.displayName));
-    return NextResponse.json(nodes);
-  } catch (error: any) {
-    console.error("[/api/groups/[id]/relations GET]", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return nodes;
   }
-}
+);

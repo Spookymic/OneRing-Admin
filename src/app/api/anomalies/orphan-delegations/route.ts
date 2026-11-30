@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
+import { ApiError, errorMessage } from "@/lib/api-error";
 import { listOrphanDelegations, type DelegationType } from "@/services/exchange/shared-mailboxes";
 import { getDeletedUserSidMap } from "@/services/graph/directory";
 
@@ -20,16 +19,12 @@ export interface OrphanDelegation {
  *
  * Coûteux (un appel pont par boîte) → à charger à la demande.
  */
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "anomalies/orphan-delegations GET" }, async ({ token }) => {
   try {
     // Un seul appel pont (scan côté PowerShell) + une lecture de la corbeille Azure.
     const [raw, deleted] = await Promise.all([
       listOrphanDelegations(),
-      getDeletedUserSidMap(session.accessToken),
+      getDeletedUserSidMap(token),
     ]);
 
     const out: OrphanDelegation[] = raw.map((o) => {
@@ -43,12 +38,13 @@ export async function GET() {
         deletedDate: rec?.deletedDateTime ?? null,
       };
     });
-    return NextResponse.json({ supported: true, orphans: out });
-  } catch (error: any) {
-    if (String(error?.message ?? "").includes("Pont Exchange non configuré")) {
-      return NextResponse.json({ supported: false, orphans: [] });
+    return { supported: true, orphans: out };
+  } catch (error) {
+    const message = errorMessage(error);
+    if (message.includes("Pont Exchange non configuré")) {
+      return { supported: false, orphans: [] };
     }
-    console.error("[/api/anomalies/orphan-delegations GET]", error?.message);
-    return NextResponse.json({ error: "Erreur lors de l'analyse des délégations." }, { status: 500 });
+    console.error("[/api/anomalies/orphan-delegations GET]", message);
+    throw new ApiError(500, "Erreur lors de l'analyse des délégations.");
   }
-}
+});

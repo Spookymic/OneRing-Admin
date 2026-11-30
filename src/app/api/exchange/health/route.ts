@@ -1,14 +1,8 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
 import { getBridgeHealth } from "@/services/exchange/client";
 
 // État du pont Exchange (pour l'indicateur UI)
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "exchange/health GET" }, async () => {
   const health = await getBridgeHealth();
-  return NextResponse.json({ reachable: !!health, ...(health ?? {}) });
-}
+  return { reachable: !!health, ...(health ?? {}) };
+});

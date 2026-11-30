@@ -96,7 +96,7 @@ export async function graphFetchAll<T = unknown>(
  * Exécute des requêtes GET Graph en lot via /$batch (20 par appel).
  * Retourne une map id → { status, body }. Les URLs sont relatives (ex. "/groups/{id}/...").
  */
-export async function graphBatch<T = any>(
+export async function graphBatch<T = unknown>(
   accessToken: string,
   requests: { id: string; url: string }[]
 ): Promise<Record<string, { status: number; body: T }>> {

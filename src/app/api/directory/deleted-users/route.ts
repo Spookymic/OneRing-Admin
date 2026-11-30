@@ -1,22 +1,15 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
+import { ApiError, errorMessage, graphStatus } from "@/lib/api-error";
 import { listDeletedUsers } from "@/services/graph/directory";
 
 // GET /api/directory/deleted-users — corbeille Azure AD (comptes supprimés < 30 j)
-export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "directory/deleted-users GET" }, async ({ token }) => {
   try {
-    const users = await listDeletedUsers(session.accessToken);
-    return NextResponse.json({ supported: true, users });
-  } catch (error: any) {
-    if (String(error?.message ?? "").startsWith("[403]")) {
-      return NextResponse.json({ supported: false, users: [] });
-    }
-    console.error("[/api/directory/deleted-users GET]", error?.message);
-    return NextResponse.json({ error: "Erreur lors de la lecture de la corbeille." }, { status: 500 });
+    const users = await listDeletedUsers(token);
+    return { supported: true, users };
+  } catch (error) {
+    if (graphStatus(error) === 403) return { supported: false, users: [] };
+    console.error("[/api/directory/deleted-users GET]", errorMessage(error));
+    throw new ApiError(500, "Erreur lors de la lecture de la corbeille.");
   }
-}
+});

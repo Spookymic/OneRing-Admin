@@ -1,34 +1,29 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
+import { ApiError, errorMessage, graphStatus } from "@/lib/api-error";
 import { listTenantSignIns, computeSignInStats } from "@/services/graph/signins";
 
 // GET /api/security/sign-ins?hours=24|168
-export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "security/sign-ins" }, async ({ req, token }) => {
+  // Valeur absente ou non numérique → 24 h (pas de 400, comportement historique).
   const hours = Number(req.nextUrl.searchParams.get("hours")) || 24;
-
   try {
-    const { signIns, truncated } = await listTenantSignIns(session.accessToken, hours);
+    const { signIns, truncated } = await listTenantSignIns(token, hours);
     const stats = computeSignInStats(signIns, hours);
-    return NextResponse.json({
+    return {
       supported: true,
       hours,
       examined: signIns.length,
       truncated,
       stats,
       recent: signIns.slice(0, 100),
-    });
-  } catch (error: any) {
-    const msg: string = error?.message ?? "";
+    };
+  } catch (error) {
     // Permission AuditLog.Read.All manquante ou consentement admin non accordé
-    if (msg.includes("[403]")) {
-      return NextResponse.json({ supported: false, hours, examined: 0, truncated: false, stats: null, recent: [] });
+    // (pas d'option `forbidden` : la réponse reprend `hours`).
+    if (graphStatus(error) === 403) {
+      return { supported: false, hours, examined: 0, truncated: false, stats: null, recent: [] };
     }
-    console.error("[/api/security/sign-ins]", msg);
-    return NextResponse.json({ error: "Erreur lors de la lecture des journaux de connexion." }, { status: 500 });
+    console.error("[/api/security/sign-ins]", errorMessage(error));
+    throw new ApiError(500, "Erreur lors de la lecture des journaux de connexion.");
   }
-}
+});

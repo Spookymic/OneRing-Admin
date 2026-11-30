@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { getAuditLogs, logAudit } from "@/services/audit";
+import { auditActor, errorResponse } from "@/lib/api-route";
 
 // L'entrée d'audit « paramètres d'interface » est pilotée par le client : on borne son contenu
 // (objets plats de taille raisonnable) pour éviter d'injecter du bruit volumineux dans le journal.
@@ -21,8 +22,8 @@ export async function GET(req: NextRequest) {
     const days = parseInt(req.nextUrl.searchParams.get("days") ?? "0");
     const logs = await getAuditLogs(500, days > 0 ? days : undefined);
     return NextResponse.json(logs);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return errorResponse(error, "audit GET");
   }
 }
 
@@ -41,8 +42,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "payload trop volumineux" }, { status: 413 });
     }
     await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
+      ...auditActor(session),
       action: "ADMIN_SETTINGS_UPDATE",
       targetId: session.user.email,
       targetName: "Paramètres d'interface",
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       payloadAfter: parsed.data.payloadAfter ?? {},
     });
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return errorResponse(error, "audit POST");
   }
 }

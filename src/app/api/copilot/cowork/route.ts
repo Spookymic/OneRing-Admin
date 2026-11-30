@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { authOptions } from "@/lib/auth";
+import { graphRoute } from "@/lib/api-route";
+import { ApiError } from "@/lib/api-error";
 import { logAudit } from "@/services/audit";
 import {
   createCoworkImport,
@@ -16,20 +16,16 @@ import {
  */
 
 // GET /api/copilot/cowork[?id=] — historique des imports + import demandé (défaut : le plus récent)
-export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+export const GET = graphRoute({ name: "copilot/cowork GET" }, async ({ req }) => {
   const id = req.nextUrl.searchParams.get("id") ?? undefined;
   try {
     const [imports, current] = await Promise.all([listCoworkImports(), getCoworkImport(id)]);
-    return NextResponse.json({ imports, current });
-  } catch (error: unknown) {
+    return { imports, current };
+  } catch (error) {
     console.error("[/api/copilot/cowork GET]", error);
-    return NextResponse.json({ error: "Erreur de lecture des imports Cowork." }, { status: 500 });
+    throw new ApiError(500, "Erreur de lecture des imports Cowork.");
   }
-}
+});
 
 const rowSchema = z.object({
   upn: z.string().min(1).max(320),
@@ -47,20 +43,16 @@ const postSchema = z.object({
 });
 
 // POST /api/copilot/cowork — enregistre un import (lignes déjà normalisées côté client par parseCoworkCsv)
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  }
+// Validation locale (pas l'option `body`) : l'erreur 400 renvoie le détail Zod aplati, pas une chaîne.
+export const POST = graphRoute({ name: "copilot/cowork POST" }, async ({ req, actor }) => {
   const parsed = postSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
   try {
-    const meta = await createCoworkImport({ ...parsed.data, importedBy: session.user.email });
+    const meta = await createCoworkImport({ ...parsed.data, importedBy: actor.userUpn });
     await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
+      ...actor,
       action: "COWORK_USAGE_IMPORT",
       targetId: meta.id,
       targetName: meta.fileName,
@@ -68,39 +60,35 @@ export async function POST(req: NextRequest) {
       payloadBefore: {},
       payloadAfter: { fileName: meta.fileName, rowCount: meta.rowCount },
     });
-    return NextResponse.json(meta);
-  } catch (error: unknown) {
+    return meta;
+  } catch (error) {
     console.error("[/api/copilot/cowork POST]", error);
-    return NextResponse.json({ error: "Erreur lors de l'enregistrement de l'import." }, { status: 500 });
+    throw new ApiError(500, "Erreur lors de l'enregistrement de l'import.");
   }
-}
+});
+
+const deleteQuery = z.object({ id: z.string().uuid() });
 
 // DELETE /api/copilot/cowork?id= — supprime un import (ex. mauvais fichier)
-export async function DELETE(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.user?.email) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
+export const DELETE = graphRoute(
+  { name: "copilot/cowork DELETE", query: deleteQuery, invalidMessage: "id invalide" },
+  async ({ query: { id }, actor }) => {
+    try {
+      const meta = await deleteCoworkImport(id);
+      if (!meta) return NextResponse.json({ error: "Import introuvable" }, { status: 404 });
+      await logAudit({
+        ...actor,
+        action: "COWORK_USAGE_DELETE",
+        targetId: meta.id,
+        targetName: meta.fileName,
+        targetType: "Report",
+        payloadBefore: { fileName: meta.fileName, rowCount: meta.rowCount, importedBy: meta.importedBy },
+        payloadAfter: {},
+      });
+      return { success: true };
+    } catch (error) {
+      console.error("[/api/copilot/cowork DELETE]", error);
+      throw new ApiError(500, "Erreur lors de la suppression.");
+    }
   }
-  const id = z.string().uuid().safeParse(req.nextUrl.searchParams.get("id"));
-  if (!id.success) {
-    return NextResponse.json({ error: "id invalide" }, { status: 400 });
-  }
-  try {
-    const meta = await deleteCoworkImport(id.data);
-    if (!meta) return NextResponse.json({ error: "Import introuvable" }, { status: 404 });
-    await logAudit({
-      userId: session.user.email,
-      userUpn: session.user.email,
-      action: "COWORK_USAGE_DELETE",
-      targetId: meta.id,
-      targetName: meta.fileName,
-      targetType: "Report",
-      payloadBefore: { fileName: meta.fileName, rowCount: meta.rowCount, importedBy: meta.importedBy },
-      payloadAfter: {},
-    });
-    return NextResponse.json({ success: true });
-  } catch (error: unknown) {
-    console.error("[/api/copilot/cowork DELETE]", error);
-    return NextResponse.json({ error: "Erreur lors de la suppression." }, { status: 500 });
-  }
-}
+);

@@ -1,4 +1,4 @@
-import { graphFetch } from "@/lib/graph";
+import { graphFetch, graphFetchAll } from "@/lib/graph";
 
 export interface DirectoryRole {
   id: string;
@@ -51,4 +51,13 @@ export async function removeRole(
   await graphFetch(accessToken, `/directoryRoles/${encodeURIComponent(roleId)}/members/${encodeURIComponent(userId)}/$ref`, {
     method: "DELETE",
   });
+}
+
+/** roleTemplateId des rôles d'annuaire du compte connecté (y compris via un groupe). */
+export async function listMyRoleTemplateIds(accessToken: string): Promise<string[]> {
+  const roles = await graphFetchAll<{ roleTemplateId: string }>(
+    accessToken,
+    "/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=roleTemplateId"
+  );
+  return roles.map((r) => r.roleTemplateId);
 }

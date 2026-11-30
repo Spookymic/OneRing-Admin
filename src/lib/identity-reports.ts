@@ -4,6 +4,7 @@
  */
 
 import type { M365User } from "@/services/graph/users";
+import { CRITICAL_ROLE_LABELS, ROLE } from "@/lib/admin-roles";
 import { detectAccountType } from "@/lib/account-types";
 
 // ── MFA ──────────────────────────────────────────────────────────────
@@ -184,15 +185,9 @@ export interface AdminReportResponse {
 }
 
 /** Identifiants de modèle des rôles Entra les plus sensibles (prise de contrôle du tenant). */
-export const CRITICAL_ROLE_TEMPLATES: Record<string, string> = {
-  "62e90394-69f5-4237-9190-012177145e10": "Administrateur général",
-  "e8611ab8-c189-46e8-94e1-60213ab1f814": "Administrateur de rôle privilégié",
-  "7be44c8a-adaf-4e2a-84d6-ab2649e08a13": "Administrateur d'authentification privilégié",
-  "194ae4cb-b126-40b2-bd5b-6091b380977d": "Administrateur de la sécurité",
-  "b1be1c3e-b65d-4f19-8427-f6fa0d97feb9": "Administrateur de l'accès conditionnel",
-};
+export const CRITICAL_ROLE_TEMPLATES = CRITICAL_ROLE_LABELS;
 
-export const GLOBAL_ADMIN_TEMPLATE_ID = "62e90394-69f5-4237-9190-012177145e10";
+export const GLOBAL_ADMIN_TEMPLATE_ID = ROLE.GLOBAL_ADMIN;
 
 export function isCriticalRole(roleTemplateId: string): boolean {
   return roleTemplateId.toLowerCase() in CRITICAL_ROLE_TEMPLATES;
