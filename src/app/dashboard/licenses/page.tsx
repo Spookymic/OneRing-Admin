@@ -40,17 +40,18 @@ export default function LicensesPage() {
     enabled: !!selectedSku,
   });
 
-  // Auto-open SKU from URL param (e.g. navigating from dashboard)
+  // Ouverture automatique d'un SKU depuis l'URL (ex. lien du tableau de bord) : sélection pendant
+  // le rendu, puis nettoyage de l'URL dans l'effet (seul effet de bord restant).
+  const skuParam = searchParams.get("sku");
+  const skuFromUrl = skuParam ? skus?.find((s) => s.skuId === skuParam) : undefined;
+  const [openedSkuParam, setOpenedSkuParam] = useState<string | null>(null);
+  if (skuFromUrl && skuParam !== openedSkuParam) {
+    setOpenedSkuParam(skuParam);
+    setSelectedSku(skuFromUrl);
+  }
   useEffect(() => {
-    const skuId = searchParams.get("sku");
-    if (skuId && skus) {
-      const sku = skus.find((s) => s.skuId === skuId);
-      if (sku) {
-        setSelectedSku(sku);
-        router.replace("/dashboard/licenses");
-      }
-    }
-  }, [searchParams, skus, router]);
+    if (skuFromUrl) router.replace("/dashboard/licenses");
+  }, [skuFromUrl, router]);
 
   const mutation = useMutation({
     mutationFn: ({

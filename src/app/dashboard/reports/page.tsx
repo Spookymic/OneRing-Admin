@@ -12,19 +12,19 @@ import { FileSpreadsheet, Inbox, Users2, UserSquare, Crown, Shield, Search, Chec
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { downloadXlsx, type XlsxSheet, type XlsxColumn } from "@/lib/xlsx";
+import { downloadXlsx } from "@/lib/xlsx";
 import { useAdminSettings } from "@/lib/admin-settings";
-import { detectAccountType, ACCOUNT_TYPE_CONFIG } from "@/lib/account-types";
-import { getSkuFriendlyName } from "@/lib/license-names";
 import type { M365User } from "@/services/graph/users";
-import type { M365Group, GroupType } from "@/services/graph/groups";
+import type { GroupType } from "@/services/graph/groups";
 import { mfaReportQuery, adminReportQuery } from "@/hooks/use-identity-reports";
+import { GROUP_TYPE_SHORT } from "@/lib/group-kinds";
+import type { ReportWorkbook } from "@/lib/reports/common";
 import {
-  authMethodLabel, isCriticalRole, mfaOrigin, summarizeAdmins, summarizeMfa, summarizeMfaByOrigin,
-  MFA_ORIGIN_LABELS,
-  type AdminAssignment, type AdminPrincipalType,
-} from "@/lib/identity-reports";
-import { GROUP_TYPE_SHORT, groupTypeOf } from "@/lib/group-kinds";
+  buildMembersReport, buildOwnersReport, buildUserGroupsReport, buildUsersLicensesReport,
+  type MembersEntity, type OwnersEntity, type UserGroupsEntity,
+} from "@/lib/reports/directory";
+import { buildMfaReport } from "@/lib/reports/mfa";
+import { buildAdminsReport } from "@/lib/reports/admins";
 
 type ReportId =
   | "dl-members" | "group-members" | "user-groups" | "group-owners" | "users-licenses"
@@ -94,61 +94,6 @@ const REPORTS: ReportDef[] = [
     pick: "tenant",
   },
 ];
-
-const PRINCIPAL_TYPE_LABELS: Record<AdminPrincipalType, string> = {
-  user: "Utilisateur",
-  group: "Groupe",
-  servicePrincipal: "Application",
-  other: "Autre",
-};
-
-const MFA_ON = "Actif";
-const MFA_OFF = "Inactif";
-const yesNo = (v: boolean | null | undefined) => (v == null ? "" : v ? "Oui" : "Non");
-
-
-/** Noms de feuilles Excel uniques (≤31 car., pas de doublon). */
-function makeSheetNamer() {
-  const used = new Set<string>();
-  return (raw: string): string => {
-    const base = (raw || "Feuille").replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || "Feuille";
-    let name = base;
-    let n = 2;
-    while (used.has(name.toLowerCase())) {
-      const suffix = ` (${n++})`;
-      name = base.slice(0, 31 - suffix.length) + suffix;
-    }
-    used.add(name.toLowerCase());
-    return name;
-  };
-}
-
-/** Colonne « Statut du compte » commune aux rapports listant des utilisateurs. */
-const ACCOUNT_STATUS_COL: XlsxColumn = { header: "Statut du compte", key: "statut", width: 16 };
-const STATUS_ENABLED = "Actif";
-const STATUS_DISABLED = "Désactivé";
-
-type StatusLookup = (o: { id?: string | null; upn?: string | null; mail?: string | null }) => string;
-
-/**
- * Statut actif/désactivé d'un objet annuaire, retrouvé dans la liste des comptes (id, puis UPN, puis
- * adresse mail). Chaîne vide si l'objet n'est pas un utilisateur (groupe, contact, appareil…).
- */
-function buildStatusLookup(users: M365User[]): StatusLookup {
-  const byId = new Map(users.map((u) => [u.id, u]));
-  const byKey = new Map<string, M365User>();
-  for (const u of users) {
-    byKey.set(u.userPrincipalName.toLowerCase(), u);
-    if (u.mail) byKey.set(u.mail.toLowerCase(), u);
-  }
-  return ({ id, upn, mail }) => {
-    const u =
-      (id ? byId.get(id) : undefined) ??
-      (upn ? byKey.get(upn.toLowerCase()) : undefined) ??
-      (mail ? byKey.get(mail.toLowerCase()) : undefined);
-    return u ? (u.accountEnabled ? STATUS_ENABLED : STATUS_DISABLED) : "";
-  };
-}
 
 export default function ReportsPage() {
   const { toast } = useToast();
@@ -232,22 +177,31 @@ export default function ReportsPage() {
 
   const dl = (base: string) => `${base}-${format(new Date(), "yyyy-MM-dd")}`;
 
-  /** Liste des comptes (cache partagé, chargée si besoin) → recherche du statut actif/désactivé. */
-  async function getStatusLookup(): Promise<StatusLookup> {
-    const list =
-      users ??
-      (await queryClient.ensureQueryData(usersQuery));
-    return buildStatusLookup(list);
+  /** Liste des comptes (cache partagé, chargée si besoin) : statut actif/désactivé et type de compte. */
+  async function getUsers(): Promise<M365User[]> {
+    return users ?? (await queryClient.ensureQueryData(usersQuery));
   }
 
-  const disabledSuffix = (n: number) => (n > 0 ? `, dont ${n} compte(s) désactivé(s)` : "");
+  /** Appel POST JSON d'une route /api/reports/*. */
+  function postReport<T>(path: string, payload: unknown): Promise<T> {
+    return apiFetch<T>(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async function download(wb: ReportWorkbook) {
+    await downloadXlsx(dl(wb.baseName), wb.sheets);
+    toast({ title: "Rapport généré", description: wb.summary });
+  }
 
   async function generate() {
     if (!report) return;
     setGenerating(true);
     try {
       if (report.id === "dl-members" || report.id === "group-members") {
-        await generateMembers();
+        await generateMembers(report.id);
       } else if (report.id === "user-groups") {
         await generateUserGroups();
       } else if (report.id === "group-owners") {
@@ -267,7 +221,7 @@ export default function ReportsPage() {
   }
 
   // ── Membres de groupes / DL ────────────────────────────────────────
-  async function generateMembers() {
+  async function generateMembers(id: "dl-members" | "group-members") {
     const chosen = pickOptions.filter((o) => picked.has(o.id));
     const groupById = new Map((groups ?? []).map((g) => [g.id, g]));
     const payload = {
@@ -276,213 +230,42 @@ export default function ReportsPage() {
         return { id: o.id, name: o.label, type: g ? GROUP_TYPE_SHORT[g.type] : "" };
       }),
     };
-    const [{ entities }, statusOf] = await Promise.all([
-      apiFetch<{ entities: MembersEntity[] }>("/api/reports/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }),
-      getStatusLookup(),
+    const [{ entities }, list] = await Promise.all([
+      postReport<{ entities: MembersEntity[] }>("/api/reports/members", payload),
+      getUsers(),
     ]);
-    // Statut uniquement pour les membres de type utilisateur
-    const memberStatus = (m: ReportMemberDto) =>
-      m.kind === "Utilisateur" ? statusOf({ id: m.id, upn: m.userPrincipalName, mail: m.mail }) : "";
-
-    const cols: XlsxColumn[] = [
-      { header: "Membre", key: "membre", width: 30 },
-      { header: "UPN", key: "upn", width: 32 },
-      { header: "Email", key: "email", width: 30 },
-      { header: "Type membre", key: "kind", width: 16 },
-      ACCOUNT_STATUS_COL,
-    ];
-    const consCols: XlsxColumn[] = [
-      { header: report!.id === "dl-members" ? "Liste de distribution" : "Groupe", key: "entite", width: 30 },
-      { header: "Type", key: "typeEntite", width: 14 },
-      ...cols,
-    ];
-    const sheetName = makeSheetNamer();
-    const consolidated: XlsxSheet = {
-      name: "Consolidé",
-      columns: consCols,
-      rows: entities.flatMap((e) =>
-        e.members.map((m) => ({
-          entite: e.name, typeEntite: e.type,
-          membre: m.displayName, upn: m.userPrincipalName ?? "", email: m.mail ?? "", kind: m.kind,
-          statut: memberStatus(m),
-        }))
-      ),
-    };
-    const perEntity: XlsxSheet[] = entities.map((e) => ({
-      name: sheetName(e.name),
-      columns: cols,
-      rows: e.members.map((m) => ({
-        membre: m.displayName, upn: m.userPrincipalName ?? "", email: m.mail ?? "", kind: m.kind,
-        statut: memberStatus(m),
-      })),
-    }));
-    const total = entities.reduce((s, e) => s + e.members.length, 0);
-    const disabled = consolidated.rows.filter((r) => r.statut === STATUS_DISABLED).length;
-    await downloadXlsx(dl(report!.id === "dl-members" ? "rapport-membres-dl" : "rapport-membres-groupes"), [consolidated, ...perEntity]);
-    toast({ title: "Rapport généré", description: `${entities.length} entité(s), ${total} membre(s)${disabledSuffix(disabled)}.` });
+    await download(buildMembersReport(id === "dl-members" ? "distribution" : "groups", entities, list));
   }
 
   // ── Groupes par utilisateur ────────────────────────────────────────
   async function generateUserGroups() {
     const chosen = pickOptions.filter((o) => picked.has(o.id));
     const payload = { users: chosen.map((o) => ({ id: o.id, name: o.label, upn: o.sub ?? "" })) };
-    const [{ entities }, statusOf] = await Promise.all([
-      apiFetch<{ entities: UserGroupsEntity[] }>("/api/reports/user-groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }),
-      getStatusLookup(),
+    const [{ entities }, list] = await Promise.all([
+      postReport<{ entities: UserGroupsEntity[] }>("/api/reports/user-groups", payload),
+      getUsers(),
     ]);
-    const userStatus = (e: UserGroupsEntity) => statusOf({ id: e.id, upn: e.upn });
-
-    const cols: XlsxColumn[] = [
-      { header: "Groupe", key: "groupe", width: 32 },
-      { header: "Type", key: "type", width: 14 },
-      { header: "Email", key: "email", width: 30 },
-    ];
-    const sheetName = makeSheetNamer();
-    const consolidated: XlsxSheet = {
-      name: "Consolidé",
-      columns: [
-        { header: "Utilisateur", key: "user", width: 28 },
-        { header: "UPN", key: "upn", width: 32 },
-        ACCOUNT_STATUS_COL,
-        ...cols,
-      ],
-      rows: entities.flatMap((e) =>
-        e.groups.map((g) => ({
-          user: e.name, upn: e.upn, statut: userStatus(e),
-          groupe: g.displayName, type: GROUP_TYPE_SHORT[groupTypeOf(g)], email: g.mail ?? "",
-        }))
-      ),
-    };
-    // Feuille par utilisateur : le statut est le même pour toutes les lignes → colonne répétée
-    const perEntity: XlsxSheet[] = entities.map((e) => ({
-      name: sheetName(e.name || e.upn),
-      columns: [...cols, ACCOUNT_STATUS_COL],
-      rows: e.groups.map((g) => ({
-        groupe: g.displayName, type: GROUP_TYPE_SHORT[groupTypeOf(g)], email: g.mail ?? "", statut: userStatus(e),
-      })),
-    }));
-    const total = entities.reduce((s, e) => s + e.groups.length, 0);
-    const disabled = entities.filter((e) => userStatus(e) === STATUS_DISABLED).length;
-    await downloadXlsx(dl("rapport-groupes-par-utilisateur"), [consolidated, ...perEntity]);
-    toast({ title: "Rapport généré", description: `${entities.length} utilisateur(s), ${total} appartenance(s)${disabledSuffix(disabled)}.` });
+    await download(buildUserGroupsReport(entities, list));
   }
 
   // ── Propriétaires (tous les groupes/DL) ────────────────────────────
   async function generateOwners() {
     const all = groups ?? [];
     const payload = { entities: all.map((g) => ({ id: g.id, name: g.displayName, type: GROUP_TYPE_SHORT[g.type] })) };
-    const [{ entities }, statusOf] = await Promise.all([
-      apiFetch<{ entities: OwnersEntity[] }>("/api/reports/owners", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }),
-      getStatusLookup(),
+    const [{ entities }, list] = await Promise.all([
+      postReport<{ entities: OwnersEntity[] }>("/api/reports/owners", payload),
+      getUsers(),
     ]);
-    const ownerStatus = (o: OwnerDto) => statusOf({ id: o.id, mail: o.mail });
-
-    const cols: XlsxColumn[] = [
-      { header: "Propriétaire", key: "owner", width: 30 },
-      { header: "Email", key: "email", width: 32 },
-      ACCOUNT_STATUS_COL,
-    ];
-    const sheetName = makeSheetNamer();
-    const consolidated: XlsxSheet = {
-      name: "Consolidé",
-      columns: [
-        { header: "Groupe / DL", key: "entite", width: 32 },
-        { header: "Type", key: "type", width: 14 },
-        ...cols,
-      ],
-      rows: entities.flatMap((e) =>
-        e.owners.length === 0
-          ? [{ entite: e.name, type: e.type, owner: "(aucun propriétaire)", email: "", statut: "" }]
-          : e.owners.map((o) => ({
-              entite: e.name, type: e.type, owner: o.displayName, email: o.mail ?? "", statut: ownerStatus(o),
-            }))
-      ),
-    };
-    // Une feuille par entité ayant au moins un propriétaire (évite des centaines d'onglets vides)
-    const perEntity: XlsxSheet[] = entities
-      .filter((e) => e.owners.length > 0)
-      .map((e) => ({
-        name: sheetName(e.name),
-        columns: cols,
-        rows: e.owners.map((o) => ({ owner: o.displayName, email: o.mail ?? "", statut: ownerStatus(o) })),
-      }));
-    const withoutOwner = entities.filter((e) => e.owners.length === 0).length;
-    // Groupes dont tous les propriétaires sont désactivés (≈ sans propriétaire effectif)
-    const onlyDisabled = entities.filter(
-      (e) => e.owners.length > 0 && e.owners.every((o) => ownerStatus(o) === STATUS_DISABLED)
-    ).length;
-    await downloadXlsx(dl("rapport-proprietaires-groupes"), [consolidated, ...perEntity]);
-    toast({
-      title: "Rapport généré",
-      description:
-        `${entities.length} groupe(s), dont ${withoutOwner} sans propriétaire` +
-        (onlyDisabled > 0 ? ` et ${onlyDisabled} dont tous les propriétaires sont désactivés` : "") + ".",
-    });
+    await download(buildOwnersReport(entities, list));
   }
 
   // ── Utilisateurs & licences (client) ───────────────────────────────
   function generateUsersLicenses() {
-    const list = users ?? [];
-    const partById = new Map((skus ?? []).map((s) => [s.skuId, s.skuPartNumber]));
-    const rows = list.map((u) => {
-      const type = detectAccountType(u, settings.customRoomPatterns, settings.customEquipmentPatterns);
-      const licenses = u.assignedLicenses
-        .map((l) => getSkuFriendlyName(partById.get(l.skuId) ?? l.skuId))
-        .sort((a, b) => a.localeCompare(b, "fr"));
-      return {
-        nom: u.displayName,
-        upn: u.userPrincipalName,
-        email: u.mail ?? "",
-        type: ACCOUNT_TYPE_CONFIG[type].label,
-        statut: u.accountEnabled ? STATUS_ENABLED : STATUS_DISABLED,
-        dep: u.department ?? "",
-        fonction: u.jobTitle ?? "",
-        nbLicences: licenses.length,
-        licences: licenses.join(", "),
-      };
-    });
-    downloadXlsx(dl("rapport-utilisateurs-licences"), [{
-      name: "Utilisateurs & licences",
-      columns: [
-        { header: "Nom", key: "nom", width: 28 },
-        { header: "UPN", key: "upn", width: 32 },
-        { header: "Email", key: "email", width: 30 },
-        { header: "Type de compte", key: "type", width: 16 },
-        ACCOUNT_STATUS_COL,
-        { header: "Département", key: "dep", width: 22 },
-        { header: "Fonction", key: "fonction", width: 24 },
-        { header: "Nb licences", key: "nbLicences", width: 12 },
-        { header: "Licences", key: "licences", width: 50 },
-      ],
-      rows,
-    }]);
-    toast({ title: "Rapport généré", description: `${rows.length} compte(s).` });
+    const wb = buildUsersLicensesReport(users ?? [], skus ?? [], settings);
+    // Téléchargement non attendu (comportement historique) : le toast s'affiche aussitôt.
+    void downloadXlsx(dl(wb.baseName), wb.sheets);
+    toast({ title: "Rapport généré", description: wb.summary });
   }
-
-  /** Liste des comptes (cache partagé) : type de compte et statut. */
-  async function getUsers(): Promise<M365User[]> {
-    return (
-      users ??
-      (await queryClient.ensureQueryData(usersQuery))
-    );
-  }
-
-  const accountTypeLabel = (u: M365User | undefined, fallback: string | null) =>
-    u
-      ? ACCOUNT_TYPE_CONFIG[detectAccountType(u, settings.customRoomPatterns, settings.customEquipmentPatterns)].label
-      : fallback === "Guest" ? "Invité" : (fallback ?? "");
 
   // ── État MFA ───────────────────────────────────────────────────────
   async function generateMfa() {
@@ -496,112 +279,7 @@ export default function ReportsPage() {
       toast({ title: "État MFA indisponible", description: mfa.reason, variant: "destructive" });
       return;
     }
-    const byId = new Map(list.map((u) => [u.id, u]));
-    const adminIds = new Set(admins ? summarizeAdmins(admins.assignments).userIds : []);
-
-    const rows = mfa.users
-      .map((r) => {
-        const u = byId.get(r.id);
-        const enabled = u?.accountEnabled ?? r.accountEnabled;
-        return {
-          nom: r.displayName,
-          upn: r.userPrincipalName,
-          origine: MFA_ORIGIN_LABELS[mfaOrigin(r)],
-          type: accountTypeLabel(u, r.userType),
-          statut: enabled == null ? "" : enabled ? STATUS_ENABLED : STATUS_DISABLED,
-          admin: admins ? yesNo(adminIds.has(r.id)) : "",
-          mfa: r.mfaRegistered ? MFA_ON : MFA_OFF,
-          methodes: r.methods.map(authMethodLabel).join(", "),
-          defaut: r.defaultMethod ? authMethodLabel(r.defaultMethod) : "",
-          sansMdp: yesNo(r.passwordlessCapable),
-          maj: r.lastUpdated ? format(new Date(r.lastUpdated), "dd/MM/yyyy") : "",
-          _enabled: enabled === true,
-          _guest: mfaOrigin(r) === "guest",
-        };
-      })
-      .sort((a, b) =>
-        a.origine.localeCompare(b.origine) || a.mfa.localeCompare(b.mfa) || a.nom.localeCompare(b.nom, "fr"));
-
-    const cols: XlsxColumn[] = [
-      { header: "Nom", key: "nom", width: 28 },
-      { header: "UPN", key: "upn", width: 34 },
-      { header: "Origine", key: "origine", width: 10 },
-      { header: "Type de compte", key: "type", width: 16 },
-      ACCOUNT_STATUS_COL,
-      { header: "Administrateur", key: "admin", width: 14 },
-      { header: "MFA", key: "mfa", width: 10 },
-      { header: "Méthodes enregistrées", key: "methodes", width: 50 },
-      { header: "Méthode par défaut", key: "defaut", width: 26 },
-      { header: "Sans mot de passe", key: "sansMdp", width: 16 },
-      { header: "Mis à jour le", key: "maj", width: 14 },
-    ];
-    const enabledRows = mfa.users.filter((r) => byId.get(r.id)?.accountEnabled === true);
-    const byOrigin = summarizeMfaByOrigin(mfa.users, byId);
-    const internalAll = summarizeMfa(enabledRows.filter((r) => mfaOrigin(r) === "internal"));
-    const enabledAll = summarizeMfa(enabledRows);
-    const adminsWithoutMfa = rows.filter((r) => r.admin === "Oui" && r.mfa === MFA_OFF && r._enabled).length;
-    const internalMissing = rows.filter((r) => r.mfa === MFA_OFF && r._enabled && !r._guest);
-    const guestMissing = rows.filter((r) => r.mfa === MFA_OFF && r._enabled && r._guest);
-
-    const synthese: XlsxSheet = {
-      name: "Synthèse",
-      columns: [
-        { header: "Indicateur", key: "k", width: 58 },
-        { header: "Valeur", key: "v", width: 70 },
-      ],
-      rows: [
-        { k: "Source", v: mfa.source === "registrationDetails" ? "Rapport Entra « User registration details »" : "Méthodes d'authentification lues compte par compte (comptes activés)" },
-        { k: "MFA internes (comptes utilisateurs actifs)", v: `${byOrigin.internal.enabled} / ${byOrigin.internal.total} (${byOrigin.internal.percent} %)` },
-        { k: "MFA invités (invités activés)", v: `${byOrigin.guest.enabled} / ${byOrigin.guest.total} (${byOrigin.guest.percent} %)` },
-        { k: "Écart internes − invités", v: `${byOrigin.internal.percent - byOrigin.guest.percent} points` },
-        { k: "Administrateurs activés sans MFA", v: admins ? adminsWithoutMfa : "Rôles non lisibles" },
-        { k: "Détail par origine", v: "Feuille « Internes vs invités »" },
-        {
-          k: "Note sur les invités",
-          v: "Seules les méthodes enregistrées dans CE tenant sont visibles. Un invité qui fait son MFA dans son " +
-            "tenant d'origine apparaît « Inactif » ici ; c'est attendu si les paramètres d'accès inter-locataires " +
-            "font confiance au MFA du tenant d'origine.",
-        },
-        { k: "Généré le", v: format(new Date(mfa.generatedAt), "dd/MM/yyyy HH:mm") },
-      ],
-    };
-
-    const compareRow = (origine: string, perimetre: string, s: ReturnType<typeof summarizeMfa>) => ({
-      origine, perimetre, total: s.total, actif: s.enabled, inactif: s.disabled, pct: `${s.percent} %`,
-    });
-    const comparison: XlsxSheet = {
-      name: "Internes vs invités",
-      columns: [
-        { header: "Origine", key: "origine", width: 12 },
-        { header: "Périmètre", key: "perimetre", width: 62 },
-        { header: "Comptes", key: "total", width: 10 },
-        { header: "MFA actif", key: "actif", width: 11 },
-        { header: "MFA inactif", key: "inactif", width: 12 },
-        { header: "% MFA", key: "pct", width: 9 },
-      ],
-      rows: [
-        compareRow("Interne", "Comptes utilisateurs actifs (membres activés et licenciés)", byOrigin.internal),
-        compareRow("Interne", "Tous les comptes internes activés (y compris boîtes partagées, salles, comptes de service)", internalAll),
-        compareRow("Invité", "Invités activés", byOrigin.guest),
-        compareRow("Total", "Tous les comptes activés", enabledAll),
-      ],
-    };
-
-    // ExcelJS ne retient que les clés déclarées en colonnes : _enabled / _guest n'apparaissent pas dans le fichier.
-    await downloadXlsx(dl("rapport-mfa"), [
-      synthese,
-      comparison,
-      { name: "Internes sans MFA", columns: cols, rows: internalMissing },
-      { name: "Invités sans MFA", columns: cols, rows: guestMissing },
-      { name: "Tous les comptes", columns: cols, rows },
-    ]);
-    toast({
-      title: "Rapport généré",
-      description:
-        `MFA internes : ${byOrigin.internal.percent} % (${byOrigin.internal.enabled}/${byOrigin.internal.total}) · ` +
-        `invités : ${byOrigin.guest.percent} % (${byOrigin.guest.enabled}/${byOrigin.guest.total})` +
-        (adminsWithoutMfa > 0 ? ` — ${adminsWithoutMfa} administrateur(s) sans MFA.` : "."),
-    });
+    await download(buildMfaReport({ mfa, users: list, admins, patterns: settings }));
   }
 
   // ── Comptes administrateurs ────────────────────────────────────────
@@ -611,119 +289,7 @@ export default function ReportsPage() {
       // Colonne « MFA » : best-effort
       queryClient.fetchQuery(mfaReportQuery).catch(() => null),
     ]);
-    const mfaById = new Map(
-      mfa?.supported ? mfa.users.map((r) => [r.id, r.mfaRegistered]) : []
-    );
-    const mfaOf = (a: AdminAssignment) =>
-      a.principalType !== "user" || !mfa?.supported
-        ? ""
-        : mfaById.has(a.principalId) ? (mfaById.get(a.principalId) ? MFA_ON : MFA_OFF) : "Inconnu";
-    const statusOf = (a: AdminAssignment) =>
-      a.accountEnabled == null ? "" : a.accountEnabled ? STATUS_ENABLED : STATUS_DISABLED;
-    const kindLabel = (a: AdminAssignment) => (a.kind === "active" ? "Active" : "Éligible (PIM)");
-
-    // Une ligne par compte : rôles regroupés
-    const byPrincipal = new Map<string, AdminAssignment[]>();
-    for (const a of admins.assignments) {
-      // Les groupes portent le rôle mais leurs membres sont listés individuellement
-      const list = byPrincipal.get(a.principalId) ?? [];
-      list.push(a);
-      byPrincipal.set(a.principalId, list);
-    }
-    const perAccount = [...byPrincipal.values()]
-      .map((list) => {
-        const a = list[0];
-        const roles = [...new Set(list.map((x) => x.roleName))].sort((x, y) => x.localeCompare(y, "fr"));
-        const kinds = new Set(list.map(kindLabel));
-        const groupsVia = [...new Set(list.map((x) => x.viaGroup).filter((g): g is string => !!g))];
-        return {
-          nom: a.displayName,
-          upn: a.userPrincipalName ?? "",
-          typePrincipal: PRINCIPAL_TYPE_LABELS[a.principalType],
-          statut: statusOf(a),
-          mfa: mfaOf(a),
-          critique: list.some((x) => isCriticalRole(x.roleTemplateId)) ? "Oui" : "Non",
-          nbRoles: roles.length,
-          roles: roles.join(", "),
-          attribution: [...kinds].join(" + "),
-          via: groupsVia.join(", "),
-        };
-      })
-      .sort((x, y) => y.critique.localeCompare(x.critique) || x.nom.localeCompare(y.nom, "fr"));
-
-    const detail = admins.assignments.map((a) => ({
-      nom: a.displayName,
-      upn: a.userPrincipalName ?? "",
-      typePrincipal: PRINCIPAL_TYPE_LABELS[a.principalType],
-      statut: statusOf(a),
-      mfa: mfaOf(a),
-      role: a.roleName,
-      critique: isCriticalRole(a.roleTemplateId) ? "Oui" : "Non",
-      attribution: kindLabel(a),
-      via: a.viaGroup ?? "",
-    }));
-
-    const s = summarizeAdmins(admins.assignments);
-    const userRows = perAccount.filter((r) => r.typePrincipal === PRINCIPAL_TYPE_LABELS.user);
-    const withoutMfa = userRows.filter((r) => r.mfa === MFA_OFF && r.statut === STATUS_ENABLED).length;
-
-    const baseCols: XlsxColumn[] = [
-      { header: "Nom", key: "nom", width: 28 },
-      { header: "UPN", key: "upn", width: 34 },
-      { header: "Type", key: "typePrincipal", width: 13 },
-      ACCOUNT_STATUS_COL,
-      { header: "MFA", key: "mfa", width: 10 },
-    ];
-    await downloadXlsx(dl("rapport-administrateurs"), [
-      {
-        name: "Synthèse",
-        columns: [
-          { header: "Indicateur", key: "k", width: 52 },
-          { header: "Valeur", key: "v", width: 40 },
-        ],
-        rows: [
-          { k: "Comptes utilisateurs administrateurs", v: s.users },
-          { k: "  dont administrateurs généraux", v: s.globalAdmins },
-          { k: "  dont détenteurs d'un rôle critique", v: s.criticalUsers },
-          { k: "  dont comptes désactivés (rôle à retirer)", v: s.disabledUsers },
-          { k: "  dont comptes activés sans MFA", v: mfa?.supported ? withoutMfa : "État MFA indisponible" },
-          { k: "Applications détenant un rôle", v: s.servicePrincipals },
-          { k: "Attributions éligibles (PIM)", v: admins.eligibleSupported ? "Incluses" : "Non lisibles (licence P2 ou permission)" },
-          { k: "Rôles critiques", v: "Administrateur général, de rôle privilégié, d'authentification privilégié, de la sécurité, de l'accès conditionnel" },
-          { k: "Généré le", v: format(new Date(admins.generatedAt), "dd/MM/yyyy HH:mm") },
-        ],
-      },
-      {
-        name: "Par compte",
-        columns: [
-          ...baseCols,
-          { header: "Rôle critique", key: "critique", width: 13 },
-          { header: "Nb rôles", key: "nbRoles", width: 9 },
-          { header: "Rôles", key: "roles", width: 60 },
-          { header: "Attribution", key: "attribution", width: 22 },
-          { header: "Via groupe", key: "via", width: 28 },
-        ],
-        rows: perAccount,
-      },
-      {
-        name: "Attributions",
-        columns: [
-          ...baseCols,
-          { header: "Rôle", key: "role", width: 38 },
-          { header: "Rôle critique", key: "critique", width: 13 },
-          { header: "Attribution", key: "attribution", width: 16 },
-          { header: "Via groupe", key: "via", width: 28 },
-        ],
-        rows: detail,
-      },
-    ]);
-    toast({
-      title: "Rapport généré",
-      description:
-        `${s.users} administrateur(s), dont ${s.globalAdmins} administrateur(s) général(aux)` +
-        (withoutMfa > 0 ? `, ${withoutMfa} sans MFA` : "") +
-        (s.disabledUsers > 0 ? `, ${s.disabledUsers} désactivé(s)` : "") + ".",
-    });
+    await download(buildAdminsReport(admins, mfa));
   }
 
   // Bouton de génération : activable ?
@@ -864,12 +430,3 @@ export default function ReportsPage() {
     </div>
   );
 }
-
-// Types de réponse des routes /api/reports/*
-interface ReportMemberDto { id: string; displayName: string; mail: string | null; userPrincipalName: string | null; kind: string; }
-interface MembersEntity { id: string; name: string; type: string; members: ReportMemberDto[]; error?: string; }
-interface OwnerDto { id: string; displayName: string; mail: string | null; }
-interface OwnersEntity { id: string; name: string; type: string; owners: OwnerDto[]; }
-interface UserGroupDto { id: string; displayName: string; mail: string | null; groupTypes: string[]; mailEnabled: boolean; securityEnabled: boolean; }
-interface UserGroupsEntity { id: string; name: string; upn: string; groups: UserGroupDto[]; error?: string; }
-

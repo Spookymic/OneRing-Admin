@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
+import { createLocalStore, useIsClient } from "@/lib/local-store";
 
 export interface AdminSettings {
   /** Masquer le bouton "Nouveau groupe" */
@@ -43,42 +44,27 @@ export const ADMIN_SETTINGS_DEFAULTS: AdminSettings = {
 
 const STORAGE_KEY = "onering-admin-settings";
 
-export function useAdminSettings() {
-  const [settings, setSettings] = useState<AdminSettings>(ADMIN_SETTINGS_DEFAULTS);
-  const [loaded, setLoaded] = useState(false);
+function parseSettings(raw: string | null): AdminSettings {
+  if (!raw) return ADMIN_SETTINGS_DEFAULTS;
+  try {
+    return { ...ADMIN_SETTINGS_DEFAULTS, ...JSON.parse(raw) };
+  } catch {
+    return ADMIN_SETTINGS_DEFAULTS;
+  }
+}
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setSettings({ ...ADMIN_SETTINGS_DEFAULTS, ...JSON.parse(raw) });
-      }
-    } catch {
-      // ignore
-    }
-    setLoaded(true);
-  }, []);
+const settingsStore = createLocalStore(STORAGE_KEY, parseSettings, ADMIN_SETTINGS_DEFAULTS);
+
+/** Paramètres locaux, partagés entre toutes les instances du hook (et les onglets ouverts). */
+export function useAdminSettings() {
+  const settings = settingsStore.useValue();
+  const loaded = useIsClient();
 
   const updateSettings = useCallback((updates: Partial<AdminSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...updates };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    settingsStore.write(JSON.stringify({ ...settingsStore.getSnapshot(), ...updates }));
   }, []);
 
-  const resetSettings = useCallback(() => {
-    setSettings(ADMIN_SETTINGS_DEFAULTS);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-  }, []);
+  const resetSettings = useCallback(() => settingsStore.write(null), []);
 
   return { settings, updateSettings, resetSettings, loaded };
 }
@@ -107,12 +93,5 @@ export function parseImportedSettings(raw: unknown): AdminSettings | null {
 
 /** Version synchrone pour les composants serveur ou hors hook (client uniquement) */
 export function getAdminSettings(): AdminSettings {
-  if (typeof window === "undefined") return ADMIN_SETTINGS_DEFAULTS;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...ADMIN_SETTINGS_DEFAULTS, ...JSON.parse(raw) };
-  } catch {
-    // ignore
-  }
-  return ADMIN_SETTINGS_DEFAULTS;
+  return typeof window === "undefined" ? ADMIN_SETTINGS_DEFAULTS : settingsStore.getSnapshot();
 }

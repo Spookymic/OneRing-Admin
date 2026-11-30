@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { M365Group, GroupType } from "@/services/graph/groups";
@@ -37,17 +37,17 @@ const groupTypeLabels: Record<GroupType, { label: string; variant: "default" | "
 export default function GroupsPage() {
   const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<GroupType | "all">(
-    (searchParams.get("type") as GroupType | null) ?? "all"
-  );
+  const typeParam = searchParams.get("type") as GroupType | null;
+  const [typeFilter, setTypeFilter] = useState<GroupType | "all">(typeParam ?? "all");
+  // Lien profond ?type= : suit les changements d'URL (ajustement pendant le rendu)
+  const [prevTypeParam, setPrevTypeParam] = useState(typeParam);
+  if (typeParam !== prevTypeParam) {
+    setPrevTypeParam(typeParam);
+    if (typeParam) setTypeFilter(typeParam);
+  }
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<GroupWithType | null>(null);
   const { settings } = useAdminSettings();
-
-  useEffect(() => {
-    const type = searchParams.get("type");
-    if (type) setTypeFilter(type as GroupType | "all");
-  }, [searchParams]);
 
   const { data: groups, isLoading, error } = useQuery({
     ...groupsQuery,

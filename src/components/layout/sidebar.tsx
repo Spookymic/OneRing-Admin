@@ -13,8 +13,9 @@ import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { useAccessibility, A11Y_LABELS, A11Y_MODES } from "@/lib/accessibility";
-import { ACCENT_PRESETS, getSavedAccent, saveAccent } from "@/lib/accent";
-import { useState, useEffect } from "react";
+import { ACCENT_PRESETS, saveAccent, useAccent } from "@/lib/accent";
+import { useIsClient } from "@/lib/local-store";
+import { useState } from "react";
 
 const navItems = [
   { href: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard, exact: true },
@@ -47,10 +48,9 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
   const { mode, setA11yMode } = useAccessibility();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
-  const [accent, setAccent] = useState("rose");
+  const accent = useAccent();
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setAccent(getSavedAccent()); setMounted(true); }, []);
+  const mounted = useIsClient();
 
   // L'admin local (accès de secours) n'a accès qu'à l'Administration, via le menu utilisateur
   const visibleNav = session?.role === "local" ? [] : navItems;
@@ -196,7 +196,7 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
                     key={p.id}
                     type="button"
                     title={p.label}
-                    onClick={() => { saveAccent(p.id); setAccent(p.id); }}
+                    onClick={() => saveAccent(p.id)}
                     className={cn(
                       "h-5 w-5 rounded-full border-2 transition-transform hover:scale-110",
                       accent === p.id ? "border-white" : "border-transparent"

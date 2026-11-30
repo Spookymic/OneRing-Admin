@@ -1,3 +1,5 @@
+import { createLocalStore } from "@/lib/local-store";
+
 // Thèmes de couleur d'accent — override du token --primary (et dérivés) au runtime.
 
 export interface AccentPreset {
@@ -26,19 +28,16 @@ export function applyAccent(id: string) {
   }
 }
 
+const accentStore = createLocalStore(KEY, (raw) => raw ?? "rose", "rose");
+
 export function getSavedAccent(): string {
-  try {
-    return localStorage.getItem(KEY) ?? "rose";
-  } catch {
-    return "rose";
-  }
+  return accentStore.getSnapshot();
 }
 
+/** Couleur d'accent enregistrée (réactive). */
+export const useAccent = accentStore.useValue;
+
 export function saveAccent(id: string) {
-  try {
-    localStorage.setItem(KEY, id);
-  } catch {
-    /* ignore */
-  }
+  accentStore.write(id);
   applyAccent(id);
 }

@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { Crown, Users, Trash2, UserPlus, AlertCircle, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import type { M365Group, GroupType } from "@/services/graph/groups";
 import { AddMemberDialog } from "@/components/groups/add-member-dialog";
 import { ObjectInfo } from "@/components/common/object-info";
@@ -47,8 +47,12 @@ export function GroupMembersSheet({ group, open, onClose }: Props) {
 
   const groupId = group?.id ?? "";
 
-  // Réinitialiser la bannière Exchange quand on change de groupe
-  useEffect(() => { setExchangeError(false); }, [groupId]);
+  // Réinitialiser la bannière Exchange quand on change de groupe (ajustement pendant le rendu)
+  const [prevGroupId, setPrevGroupId] = useState(groupId);
+  if (groupId !== prevGroupId) {
+    setPrevGroupId(groupId);
+    setExchangeError(false);
+  }
 
   const { data: owners, isLoading: ownersLoading, isFetching: ownersFetching } = useQuery<Member[]>({
     queryKey: ["group-owners", groupId],

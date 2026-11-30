@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useCallback } from "react";
+import { createLocalStore } from "@/lib/local-store";
 
 export type A11yMode =
   | "normal"
@@ -41,33 +42,20 @@ function applyA11yMode(mode: A11yMode) {
   if (cls) body.classList.add(cls);
 }
 
-export function useAccessibility() {
-  const [mode, setMode] = useState<A11yMode>("normal");
+const modeStore = createLocalStore<A11yMode>(
+  A11Y_KEY,
+  (raw) => (raw && raw in A11Y_CLASSES ? (raw as A11yMode) : "normal"),
+  "normal"
+);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(A11Y_KEY) as A11yMode | null;
-      if (saved && saved in A11Y_CLASSES) {
-        setMode(saved);
-        applyA11yMode(saved);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
+export function useAccessibility() {
+  const mode = modeStore.useValue();
+
+  // Applique la classe du mode sur <body> (au montage et à chaque changement)
+  useEffect(() => { applyA11yMode(mode); }, [mode]);
 
   const setA11yMode = useCallback((newMode: A11yMode) => {
-    setMode(newMode);
-    applyA11yMode(newMode);
-    try {
-      if (newMode === "normal") {
-        localStorage.removeItem(A11Y_KEY);
-      } else {
-        localStorage.setItem(A11Y_KEY, newMode);
-      }
-    } catch {
-      // ignore
-    }
+    modeStore.write(newMode === "normal" ? null : newMode);
   }, []);
 
   return { mode, setA11yMode };
