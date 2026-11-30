@@ -65,7 +65,7 @@ docker compose up -d --build exo-bridge
 docker compose logs -f exo-bridge          # doit démarrer sans erreur de variable/cert
 
 # Le bridge n'a pas de port hôte : on teste depuis l'intérieur du réseau Docker.
-# Le conteneur app (node:20-alpine) n'a pas curl → on utilise fetch() de Node.
+# Le conteneur app (node:24-alpine) n'a pas curl → on utilise fetch() de Node.
 docker compose exec app node -e "fetch('http://exo-bridge:8080/health').then(r=>r.text()).then(console.log)"
 docker compose exec app node -e "fetch('http://exo-bridge:8080/diag/dl?top=5',{headers:{'X-Bridge-Secret':process.env.EXO_BRIDGE_SECRET}}).then(r=>r.text()).then(console.log)"
 ```

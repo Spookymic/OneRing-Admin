@@ -244,7 +244,7 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
         })}
       </nav>
 
-      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.37.0</p>
+      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.38.0</p>
     </aside>
   );
 }

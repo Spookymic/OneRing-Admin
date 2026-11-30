@@ -2,6 +2,54 @@
 
 All notable changes to OneRing Admin are documented in this file.
 
+## [1.38.0] — 2026-11-30
+
+### Fonctionnalité — Connexion des boîtes partagées
+
+- **Écran Boîtes partagées** : nouvelle colonne **Connexion** (*autorisée* / *bloquée*), avec tri, filtres et export Excel. Elle est déduite du compte Entra de chaque boîte, dont l'identifiant est le même que celui de la boîte.
+- Bandeau listant les boîtes qui autorisent encore la connexion directe, avec un bouton **Tout bloquer**.
+- **Bloquer / Autoriser** la connexion boîte par boîte ou en masse. La confirmation affiche la liste des boîtes concernées.
+  - Le compte est désactivé, mais la boîte aux lettres et ses délégations continuent de fonctionner.
+  - Chaque compte modifié est audité (`ACCOUNT_DISABLE` / `ACCOUNT_ENABLE`) et annulable depuis l'Historique ou depuis le bouton *Annuler* du toast.
+
+### Sécurité — Correction des CVE
+
+- **`npm audit`** : de 59 vulnérabilités (7 critiques, 31 élevées) à **0**.
+  - `next` passe de 16.1.6 à 16.4.6 (request smuggling dans les rewrites, cache d'images…), avec `eslint-config-next` aligné.
+  - `next-auth`, `prisma`, `zod` et les dépendances indirectes sont mis à jour par `npm audit fix`.
+  - `@auth/prisma-adapter` est retiré : il n'était plus utilisé depuis le passage en JWT pur.
+  - `vitest` passe de 2 à 5 (avec `vite` 8) ; sa configuration devient `vitest.config.mts`.
+  - Deux versions sont forcées par `overrides` plutôt que d'accepter les rétrogradations proposées par l'audit : `uuid` ^11.1.1 (utilisé par `exceljs`) et `effect` 3.22.5 (utilisé par la CLI Prisma).
+- **Image applicative** :
+  - `node:20` (en fin de vie depuis avril 2026) est remplacé par `node:24-alpine` ;
+  - les paquets système sont mis à jour à chaque build (`apk upgrade`) ;
+  - npm, npx et yarn sont retirés de l'image finale.
+- **Image exo-bridge** : `apt-get upgrade` au build.
+- **Windows** : avec vitest 5, il faut lancer les tests depuis `C:\…` (lettre de lecteur en majuscule). Voir `vitest.config.mts`.
+
+### Refactorisation (comportement inchangé)
+
+- **Routes API** :
+  - un enrobage commun, `graphRoute` (`src/lib/api-route.ts`), gère la session, la validation Zod des paramètres, du corps et de la requête, la garde de rôle, la traduction des erreurs et la journalisation. 58 routes sont converties ;
+  - `auditActor` fournit l'auteur des entrées d'audit ;
+  - les refus métier passent par `ApiError` (`src/lib/api-error.ts`) ;
+  - les erreurs Graph 4xx conservent leur statut au lieu de devenir des 500, et les erreurs de validation renvoient un message texte.
+- **Rôles** :
+  - les rôles Entra sont définis à un seul endroit, `src/lib/admin-roles.ts` ;
+  - les gardes `isExchangeAdmin`, `isAppAdmin` et `require*` sont dans `src/lib/admin-guard.ts` ;
+  - plus aucun appel Graph n'est fait hors de `src/services/graph/`.
+- **Interface** :
+  - les requêtes partagées `usersQuery`, `groupsQuery` et `skusQuery` sont dans `src/hooks/use-directory.ts` ;
+  - nouveaux composants `Notice`, `EmptyRow`, `LoadingRow` et `FilterChip` ;
+  - nouveaux utilitaires `formatDate`, `formatDateTime` et `timeAgo` ;
+  - la détection du type de groupe est centralisée dans `src/lib/group-kinds.ts`.
+- **Découpage des trois plus gros fichiers** :
+  - le tableau de bord passe de 1 638 à 269 lignes (`src/components/dashboard/`, hook `useDashboardData`) ;
+  - la fiche utilisateur passe de 1 046 à 70 lignes (un composant par onglet dans `src/components/users/user-sheet/`) ;
+  - l'écran Rapports passe de 875 à 432 lignes (générateurs purs et testés dans `src/lib/reports/`).
+- **Stockage local** : `createLocalStore` et `useIsClient` (`src/lib/local-store.ts`) remplacent les `setState` dans des effets. Les paramètres d'administration, le mode d'accessibilité, la couleur d'accent, les colonnes et les anomalies masquées sont désormais synchronisés entre écrans et entre onglets.
+- **Qualité** : plus aucun `any`, 0 erreur et 0 avertissement ESLint, et 68 tests (contre 54).
+
 ## [1.37.0] — 2026-11-26
 
 ### Fonctionnalité v1.37.0 — Sécurité des applications

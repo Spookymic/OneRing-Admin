@@ -7,7 +7,7 @@ Ce document permet de reprendre le projet rapidement entre deux sessions Claude.
 Outil Next.js 16 + TypeScript remplaçant les consoles M365 (Entra, Exchange, Admin Center).
 Auth SSO Microsoft (NextAuth v4 + Azure AD). Appels Microsoft Graph API. Audit log PostgreSQL. Échéance : 31/03/2026.
 
-## Version actuelle : 1.37.0 (2026-11-26)
+## Version actuelle : 1.38.0 (2026-11-30)
 
 Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 
@@ -52,6 +52,8 @@ Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 | Écran Rapports | Terminé | Générateur d'exports Excel (consolidé + 1 feuille/entité) : membres DL, membres groupes, groupes par utilisateur, propriétaires groupes/DL, utilisateurs & licences, état MFA, comptes administrateurs (v1.35.0, `src/services/graph/identity-reports.ts`, routes `/api/reports/{mfa,admins}`, cache partagé avec le tableau de bord), colonne « Statut du compte » (Actif / Désactivé, rapprochée de la liste des comptes côté client). Routes `/api/reports/{members,owners,user-groups}`, helper `listGroupMembersDetailed`. Lecture seule, aucune nouvelle permission |
 | Utilisation des secrets & applications | Terminé | Écran Secrets & certificats : dernière utilisation par secret/certificat (keyId) et par application, origine (création, créateur via audit, propriétaires), filtres « À renouveler en priorité » / « Inutilisés » / « Sans propriétaire », indication sur le tableau de bord (v1.36.0, `src/lib/credential-usage.ts`, rapports beta `appCredentialSignInActivities` + `servicePrincipalSignInActivities`, route `expiring-credentials?usage=1`) |
 | Sécurité des applications | Terminé | Écran Applications (v1.37.0) : inscriptions (créateur conservé dans `app_creations` + synchro quotidienne `src/instrumentation.ts`, propriétaires, activité, identifiants fédérés, redirections risquées), permissions applicatives et consentements délégués classés par risque et origine (`src/lib/app-security.ts`, `src/services/graph/app-inventory.ts`). Actions : ajout de propriétaire (audit `APP_OWNER_ADD`, rollback), suppression de secret (`APP_SECRET_REMOVE`, irréversible), garde `isAppAdmin`. Secrets & certificats : durée de validité, filtre « Durée excessive ». À valider avec une session réelle : droits délégués suffisants pour les modifications (sinon `Application.ReadWrite.All`) |
+| Connexion des boîtes partagées | Terminé | Colonne Connexion (autorisée / bloquée) dans Boîtes partagées, blocage unitaire ou en masse via `PATCH /api/users/[id]` (audit `ACCOUNT_DISABLE/ENABLE`, annulable). v1.38.0, `src/components/mailboxes/mailbox-signin-dialog.tsx` |
+| Revue de code et CVE | Terminé | v1.38.0 : `graphRoute` pour les routes API, rôles et gardes centralisés, hooks et composants partagés, découpage du tableau de bord, de la fiche utilisateur et des rapports, zéro `any` et zéro avertissement ESLint ; `npm audit` à 0, Node 24, image sans npm. Analyse des CVE des images Docker (Trivy) restant à faire |
 | Écran Copilot | Terminé | Onglet Microsoft 365 Copilot : rapport Graph v1.0 `getMicrosoft365CopilotUsageUserDetail` (CSV v2, D7/D28/D90/D180) + SKU Copilot + annuaire → adoption, licences à réaffecter, usage par application. Onglet Cowork : pas d'API Microsoft → import du CSV du centre d'admin (`parseCoworkCsv`), table `cowork_usage_imports`, audit `COWORK_USAGE_IMPORT/DELETE` |
 | Copie des accès utilisateur | Terminé | Fiche user → Groupes → « Copier vers… » : groupes + délégations boîtes partagées, aperçu (à ajouter / déjà attribué / non copiable), rapport final exportable, annulation. `POST /api/users/[id]/groups/copy` et `/shared-mailboxes/copy`, audit `USER_GROUPS_COPY` / `USER_MAILBOX_ACCESS_COPY` + une entrée par ajout |
 | Boîtes partagées d'un utilisateur | Terminé | Onglet « Boîtes partagées » de la fiche user (export + copie), `GET /api/users/[id]/shared-mailboxes`, endpoint pont `GET /mailbox/user-access` (délégations directes) adossé à un index construit par tranches de ~8 s puis mis en cache 30 min (`ExoHelpers.psm1`), progression côté UI (`useUserSharedMailboxes`), garde `isExchangeAdmin` |
@@ -130,7 +132,12 @@ src/
     account-types.ts                      # detectAccountType, ACCOUNT_TYPE_CONFIG
     license-names.ts
     auth.ts                               # + signIn callback rôles AD, scopes Policy.Read.All / IdentityRiskEvent.Read.All
-    exchange-guard.ts                     # isExchangeAdmin — garde du canal app-only
+    admin-roles.ts                        # Rôles Entra (ROLE, SIGNIN_ROLES, EXCHANGE_ROLES, APP_ROLES)
+    admin-guard.ts                        # isExchangeAdmin / isAppAdmin / requireExchangeAdmin / requireAppAdmin
+    api-route.ts                          # graphRoute : enrobage commun des routes API (session, Zod, gardes, erreurs)
+    api-error.ts                          # ApiError, errorMessage, graphStatus
+    local-store.ts                        # createLocalStore / useIsClient (localStorage réactif)
+    group-kinds.ts                        # groupTypeOf, isExchangeManagedGroup, libellés
     admin-settings.ts                     # + showDisableUser, showUserRoles
     use-sort.ts                           # Hook générique tri colonnes
     use-pagination.ts                     # Hook générique pagination d'affichage
