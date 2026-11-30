@@ -2,6 +2,9 @@
 # PowerShell 7 sous Linux : le module ExchangeOnlineManagement v3 y fonctionne en app-only.
 FROM mcr.microsoft.com/powershell:lts-debian-12
 
+# Correctifs de sécurité Debian appliqués à chaque build
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+
 SHELL ["pwsh", "-NoLogo", "-NonInteractive", "-Command"]
 
 # Modules : Pode (serveur HTTP) + ExchangeOnlineManagement (cmdlets EXO) + PnP.PowerShell (SharePoint admin)

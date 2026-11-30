@@ -1,7 +1,7 @@
 "use client";
 
 import { usersQuery } from "@/hooks/use-directory";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -89,8 +89,10 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
   const [rollingBack, setRollingBack] = useState(false);
   const [rolledBack, setRolledBack] = useState<Set<string>>(new Set());
 
-  // Réinitialisation à chaque ouverture
-  useEffect(() => {
+  // Réinitialisation à chaque ouverture (ajustement pendant le rendu)
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setStep("pick");
       setSearch("");
@@ -101,7 +103,7 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
       setConfirmRollback(false);
       setRolledBack(new Set());
     }
-  }, [open]);
+  }
 
   const { data: users } = useQuery({
     ...usersQuery,
@@ -192,20 +194,19 @@ export function CopyAccessDialog({ user, open, onClose, scope }: Props) {
     !withMailboxes || !mailboxesAvailable || !!targetMailboxesError || (!!sourceMailboxes && !!targetMailboxes);
   const canCopyMailboxes = withMailboxes && mailboxesAvailable && !targetMailboxesError && !!targetMailboxes;
 
-  // Présélection : tout ce qui est copiable
-  useEffect(() => {
-    if (step === "preview" && targetGroups) {
-      setSelectedGroups(new Set(copyableGroups.map((p) => p.group.id)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetGroups]);
-
-  useEffect(() => {
-    if (step === "preview" && targetMailboxes) {
-      setSelectedMailboxes(new Set(copyableMailboxes.map((p) => p.mailbox.mail)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetMailboxes]);
+  // Présélection : tout ce qui est copiable, à l'arrivée sur l'aperçu ou au chargement des données cibles
+  const groupsPreviewKey = step === "preview" ? targetGroups : undefined;
+  const [prevGroupsKey, setPrevGroupsKey] = useState(groupsPreviewKey);
+  if (groupsPreviewKey !== prevGroupsKey) {
+    setPrevGroupsKey(groupsPreviewKey);
+    if (groupsPreviewKey) setSelectedGroups(new Set(copyableGroups.map((p) => p.group.id)));
+  }
+  const mailboxesPreviewKey = step === "preview" ? targetMailboxes : undefined;
+  const [prevMailboxesKey, setPrevMailboxesKey] = useState(mailboxesPreviewKey);
+  if (mailboxesPreviewKey !== prevMailboxesKey) {
+    setPrevMailboxesKey(mailboxesPreviewKey);
+    if (mailboxesPreviewKey) setSelectedMailboxes(new Set(copyableMailboxes.map((p) => p.mailbox.mail)));
+  }
 
   function toggle(setter: typeof setSelectedGroups, id: string) {
     setter((prev) => {

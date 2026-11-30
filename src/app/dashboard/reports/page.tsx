@@ -2,7 +2,8 @@
 
 import { groupsQuery, skusQuery, usersQuery } from "@/hooks/use-directory";
 import { errorMessage } from "@/lib/api-error";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -99,18 +100,16 @@ export default function ReportsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { settings } = useAdminSettings();
-  const [selected, setSelected] = useState<ReportId | null>(null);
+  // Lien direct depuis le tableau de bord : /dashboard/reports?report=<id>
+  const reportParam = useSearchParams().get("report");
+  const [selected, setSelected] = useState<ReportId | null>(
+    REPORTS.some((r) => r.id === reportParam) ? (reportParam as ReportId) : null
+  );
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [generating, setGenerating] = useState(false);
 
   const report = REPORTS.find((r) => r.id === selected) ?? null;
-
-  // Lien direct depuis le tableau de bord : /dashboard/reports?report=<id>
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("report");
-    if (id && REPORTS.some((r) => r.id === id)) setSelected(id as ReportId);
-  }, []);
 
   const { data: groups, isLoading: groupsLoading } = useQuery({
     ...groupsQuery,

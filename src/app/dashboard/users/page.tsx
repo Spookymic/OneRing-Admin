@@ -12,6 +12,7 @@ import {
   DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { createLocalStore } from "@/lib/local-store";
 import { useSearchParams } from "next/navigation";
 import { Columns, UserPlus } from "lucide-react";
 import { useSort } from "@/lib/use-sort";
@@ -52,6 +53,21 @@ const COLUMN_DEFS: { id: ColumnId; label: string; defaultVisible: boolean }[] = 
 ];
 
 const COLUMNS_STORAGE_KEY = "onering-visible-columns";
+const DEFAULT_COLUMNS: ReadonlySet<ColumnId> = new Set(COLUMN_DEFS.filter((c) => c.defaultVisible).map((c) => c.id));
+
+/** Colonnes affichées, persistées dans le navigateur (valeurs par défaut au rendu serveur). */
+const columnsStore = createLocalStore<ReadonlySet<ColumnId>>(
+  COLUMNS_STORAGE_KEY,
+  (raw) => {
+    if (!raw) return DEFAULT_COLUMNS;
+    try {
+      return new Set(JSON.parse(raw) as ColumnId[]);
+    } catch {
+      return DEFAULT_COLUMNS;
+    }
+  },
+  DEFAULT_COLUMNS
+);
 const PAGE_SIZE_STORAGE_KEY = "onering-users-page-size";
 
 export default function UsersPage() {
@@ -73,30 +89,17 @@ export default function UsersPage() {
   const [bulkProgress, setBulkProgress] = useState("");
   const [bulkOffboardOpen, setBulkOffboardOpen] = useState(false);
   const [bulkConvert, setBulkConvert] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Set<ColumnId>>(
-    () => new Set(COLUMN_DEFS.filter((c) => c.defaultVisible).map((c) => c.id))
-  );
+  const visibleColumns = columnsStore.useValue();
 
-  // Load persisted columns from localStorage on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(COLUMNS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ColumnId[];
-        setVisibleColumns(new Set(parsed));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Sync filters from URL params (e.g. navigating from dashboard)
-  useEffect(() => {
-    const type = searchParams.get("type");
-    const status = searchParams.get("status");
-    if (type) setAccountTypeFilter(type as AccountType | "all");
-    if (status) setStatusFilter(status as StatusFilter);
-  }, [searchParams]);
+  // Filtres de l'URL (ex. lien du tableau de bord) : suivis pendant le rendu
+  const typeParam = searchParams.get("type") as AccountType | null;
+  const statusParam = searchParams.get("status") as StatusFilter | null;
+  const [prevParams, setPrevParams] = useState({ typeParam, statusParam });
+  if (typeParam !== prevParams.typeParam || statusParam !== prevParams.statusParam) {
+    setPrevParams({ typeParam, statusParam });
+    if (typeParam) setAccountTypeFilter(typeParam);
+    if (statusParam) setStatusFilter(statusParam);
+  }
 
   const { settings } = useAdminSettings();
 
@@ -130,20 +133,13 @@ export default function UsersPage() {
   });
 
   const toggleColumn = (id: ColumnId) => {
-    setVisibleColumns((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        if (next.size > 1) next.delete(id);
-      } else {
-        next.add(id);
-      }
-      try {
-        localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify([...next]));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    const next = new Set(columnsStore.getSnapshot());
+    if (next.has(id)) {
+      if (next.size > 1) next.delete(id);
+    } else {
+      next.add(id);
+    }
+    columnsStore.write(JSON.stringify([...next]));
   };
 
   const col = (id: ColumnId) => visibleColumns.has(id);

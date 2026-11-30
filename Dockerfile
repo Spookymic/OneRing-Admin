@@ -1,4 +1,6 @@
-FROM node:20-alpine AS base
+# Node 24 (LTS active). Paquets système mis à jour à chaque build (correctifs de sécurité Alpine).
+FROM node:24-alpine AS base
+RUN apk upgrade --no-cache
 
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
@@ -20,6 +22,8 @@ RUN --mount=type=cache,target=/app/.next/cache npm run build
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# npm/npx ne servent pas à l'exécution : retirés de l'image finale (surface d'attaque et CVE en moins).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
