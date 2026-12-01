@@ -8,15 +8,18 @@ interface ToastOptions {
   action?: { label: string; onClick: () => void };
 }
 
-export function useToast() {
-  function toast({ title, description, variant, action }: ToastOptions) {
-    const opts = { description, ...(action ? { action, duration: 10_000 } : {}) };
-    if (variant === "destructive") {
-      sonnerToast.error(title, opts);
-    } else {
-      sonnerToast.success(title, opts);
-    }
+function toast({ title, description, variant, action }: ToastOptions) {
+  const opts = { description, ...(action ? { action, duration: 10_000 } : {}) };
+  if (variant === "destructive") {
+    sonnerToast.error(title, opts);
+  } else {
+    sonnerToast.success(title, opts);
   }
+}
 
-  return { toast };
+const api = { toast };
+
+/** Référence stable : utilisable sans risque dans les dépendances d'un effet. */
+export function useToast() {
+  return api;
 }

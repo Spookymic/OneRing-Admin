@@ -10,7 +10,11 @@ import {
 } from "@/services/graph/groups";
 import { getUser, updateUserEnabled } from "@/services/graph/users";
 import { assignLicense, removeLicense } from "@/services/graph/licenses";
-import { requireAppAdmin, requireExchangeAdmin } from "@/lib/admin-guard";
+import { requireAppAdmin, requireExchangeAdmin, requireIntuneAdmin, requireRoleAdmin } from "@/lib/admin-guard";
+import { ensureGlobalAdminRemains, withRoleWrite } from "@/lib/role-safety";
+import { isGlobalAdminRole } from "@/lib/role-management";
+import { createRoleAssignment, deleteRoleAssignment } from "@/services/graph/role-management";
+import { decideElevationRequest } from "@/services/graph/elevations";
 import { addApplicationOwner, removeApplicationOwner } from "@/services/graph/applications";
 import {
   setDistributionGroupMember,
@@ -27,6 +31,8 @@ export const ROLLBACKABLE: AuditAction[] = [
   "MAILBOX_PERMISSION_ADD", "MAILBOX_PERMISSION_REMOVE",
   "ACCOUNT_DISABLE", "ACCOUNT_ENABLE",
   "APP_OWNER_ADD", "APP_OWNER_REMOVE",
+  "EPM_ELEVATION_APPROVE",
+  "ROLE_ASSIGNMENT_ADD", "ROLE_ASSIGNMENT_REMOVE",
 ];
 
 /** Payload JSON d'une entrée d'audit (forme libre selon l'action). */
@@ -209,6 +215,60 @@ export const POST = graphRoute(
           targetId: log.targetId, targetName: log.targetName, targetType: "Application",
           payloadBefore: wasAdd ? { ...payload, rollbackOf: id } : {},
           payloadAfter: wasAdd ? {} : { ...payload, rollbackOf: id },
+        });
+        break;
+      }
+
+      case "EPM_ELEVATION_APPROVE": {
+        await requireIntuneAdmin(token);
+        const reviewerJustification = `Révocation de l'approbation (annulation depuis OneRing par ${actor.userUpn})`;
+        await decideElevationRequest(token, log.targetId, "revoke", reviewerJustification);
+        inverse = "EPM_ELEVATION_REVOKE";
+        summary = `Élévation « ${log.targetName} » révoquée (rollback)`;
+        await logAudit({
+          ...actor, action: inverse,
+          targetId: log.targetId, targetName: log.targetName, targetType: log.targetType,
+          payloadBefore: { ...after, rollbackOf: id },
+          payloadAfter: { reviewerJustification },
+        });
+        break;
+      }
+
+      case "ROLE_ASSIGNMENT_ADD": {
+        await requireRoleAdmin(token);
+        const assignmentId = str(after, "assignmentId");
+        const roleDefinitionId = str(after, "roleDefinitionId");
+        if (!assignmentId || !roleDefinitionId) throw insufficient();
+        if (isGlobalAdminRole(roleDefinitionId)) {
+          await ensureGlobalAdminRemains(token, { kind: "removeAssignment", assignmentId });
+        }
+        await withRoleWrite(() => deleteRoleAssignment(token, assignmentId));
+        inverse = "ROLE_ASSIGNMENT_REMOVE";
+        summary = `Rôle « ${str(after, "roleName") ?? roleDefinitionId} » retiré (rollback)`;
+        await logAudit({
+          ...actor, action: inverse,
+          targetId: log.targetId, targetName: log.targetName, targetType: log.targetType,
+          payloadBefore: { ...after, rollbackOf: id }, payloadAfter: {},
+        });
+        break;
+      }
+
+      case "ROLE_ASSIGNMENT_REMOVE": {
+        await requireRoleAdmin(token);
+        const principalId = str(before, "principalId") ?? log.targetId;
+        const roleDefinitionId = str(before, "roleDefinitionId");
+        if (!roleDefinitionId) throw insufficient();
+        const directoryScopeId = str(before, "directoryScopeId") ?? "/";
+        const created = await withRoleWrite(() =>
+          createRoleAssignment(token, { principalId, roleDefinitionId, directoryScopeId })
+        );
+        inverse = "ROLE_ASSIGNMENT_ADD";
+        summary = `Rôle « ${str(before, "roleName") ?? roleDefinitionId} » réattribué (rollback)`;
+        await logAudit({
+          ...actor, action: inverse,
+          targetId: log.targetId, targetName: log.targetName, targetType: log.targetType,
+          payloadBefore: {},
+          payloadAfter: { ...before, assignmentId: created.id, rollbackOf: id },
         });
         break;
       }

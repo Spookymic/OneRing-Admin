@@ -6,7 +6,7 @@
  * qui agit en app-only avec un rôle Exchange Administrator — donc PAS avec les droits du compte
  * connecté (voir docs/ADR-001-pont-exchange.md, §4).
  */
-import { APP_ROLES, EXCHANGE_ROLES, hasAnyRole } from "@/lib/admin-roles";
+import { APP_ROLES, EXCHANGE_ROLES, INTUNE_ROLES, ROLE_ADMIN_ROLES, hasAnyRole } from "@/lib/admin-roles";
 import { ApiError } from "@/lib/api-error";
 import { listMyRoleTemplateIds } from "@/services/graph/roles";
 
@@ -24,6 +24,12 @@ export const isExchangeAdmin = (accessToken: string) => hasRole(accessToken, EXC
 /** Vrai si le compte connecté peut administrer les applications (ou Administrateur général). */
 export const isAppAdmin = (accessToken: string) => hasRole(accessToken, APP_ROLES);
 
+/** Vrai si le compte connecté est administrateur Intune (ou Administrateur général). */
+export const isIntuneAdmin = (accessToken: string) => hasRole(accessToken, INTUNE_ROLES);
+
+/** Vrai si le compte connecté peut gérer les rôles Entra (Administrateur général ou de rôle privilégié). */
+export const isRoleAdmin = (accessToken: string) => hasRole(accessToken, ROLE_ADMIN_ROLES);
+
 /** Lève une erreur 403 `exchange_forbidden` si le compte n'est pas administrateur Exchange. */
 export async function requireExchangeAdmin(accessToken: string): Promise<void> {
   if (!(await isExchangeAdmin(accessToken))) throw new ApiError(403, "exchange_forbidden");
@@ -32,4 +38,14 @@ export async function requireExchangeAdmin(accessToken: string): Promise<void> {
 /** Lève une erreur 403 `app_forbidden` si le compte n'administre pas les applications. */
 export async function requireAppAdmin(accessToken: string): Promise<void> {
   if (!(await isAppAdmin(accessToken))) throw new ApiError(403, "app_forbidden");
+}
+
+/** Lève une erreur 403 `intune_forbidden` si le compte n'est pas administrateur Intune. */
+export async function requireIntuneAdmin(accessToken: string): Promise<void> {
+  if (!(await isIntuneAdmin(accessToken))) throw new ApiError(403, "intune_forbidden");
+}
+
+/** Lève une erreur 403 `roles_forbidden` si le compte ne peut pas gérer les rôles Entra. */
+export async function requireRoleAdmin(accessToken: string): Promise<void> {
+  if (!(await isRoleAdmin(accessToken))) throw new ApiError(403, "roles_forbidden");
 }

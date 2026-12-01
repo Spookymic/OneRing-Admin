@@ -13,6 +13,28 @@ import { listMyRoleTemplateIds } from "@/services/graph/roles";
 const DUMMY_BCRYPT_HASH = "$2a$12$nP6PC5kY1wVSjat3gawJEO3UC7m1EjurnXoXbufqcE0b006tXokBy";
 
 
+/**
+ * Permissions déléguées optionnelles, demandées seulement pour les fonctions activées dans
+ * GRAPH_FEATURES (liste séparée par des virgules), une fois le consentement administrateur accordé
+ * dans Entra. Sans consentement, les demander bloquerait la connexion des comptes qui ne peuvent
+ * pas consentir eux-mêmes.
+ */
+const OPTIONAL_SCOPES: Record<string, string[]> = {
+  epm: ["DeviceManagementConfiguration.ReadWrite.All"],
+  roles: ["RoleManagement.ReadWrite.Directory"],
+  compliance: [
+    "DeviceManagementConfiguration.Read.All",
+    "SecurityEvents.Read.All",
+    "SensitivityLabel.Read",
+    "InformationProtectionPolicy.Read",
+    "RecordsManagement.Read.All",
+  ],
+};
+const enabledFeatures = (process.env.GRAPH_FEATURES ?? "").split(",").map((f) => f.trim().toLowerCase());
+const EXTRA_SCOPES = [...new Set(enabledFeatures.flatMap((f) => OPTIONAL_SCOPES[f] ?? []))]
+  .map((scope) => " " + scope)
+  .join("");
+
 export const authOptions: NextAuthOptions = {
   providers: [
     AzureADProvider({
@@ -22,7 +44,7 @@ export const authOptions: NextAuthOptions = {
       authorization: {
         params: {
           scope:
-            "openid profile email offline_access User.ReadWrite.All Group.ReadWrite.All GroupMember.ReadWrite.All Directory.ReadWrite.All Organization.Read.All MailboxSettings.ReadWrite UserAuthenticationMethod.Read.All AuditLog.Read.All Application.Read.All Reports.Read.All Policy.Read.All IdentityRiskEvent.Read.All Device.ReadWrite.All DeviceManagementManagedDevices.ReadWrite.All DeviceManagementServiceConfig.ReadWrite.All",
+            "openid profile email offline_access User.ReadWrite.All Group.ReadWrite.All GroupMember.ReadWrite.All Directory.ReadWrite.All Organization.Read.All MailboxSettings.ReadWrite UserAuthenticationMethod.Read.All AuditLog.Read.All Application.Read.All Reports.Read.All Policy.Read.All IdentityRiskEvent.Read.All Device.ReadWrite.All DeviceManagementManagedDevices.ReadWrite.All DeviceManagementServiceConfig.ReadWrite.All" + EXTRA_SCOPES,
         },
       },
     }),

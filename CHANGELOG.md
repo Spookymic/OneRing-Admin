@@ -2,6 +2,40 @@
 
 All notable changes to OneRing Admin are documented in this file.
 
+## [1.39.0] — 2026-12-01
+
+### Fonctionnalité — Élévations Intune EPM
+
+- **Nouvel écran Élévations** : demandes d'élévation « validées par le support » d'Endpoint Privilege Management (API Graph beta `deviceManagement/elevationRequests`, 30 jours d'historique). Il affiche l'utilisateur, le poste, le fichier, l'éditeur, le motif et le statut, avec filtres, recherche et export Excel.
+- **Approuver / Refuser / Révoquer** avec une justification obligatoire. Audit `EPM_ELEVATION_APPROVE/DENY/REVOKE`. Une approbation s'annule par révocation, depuis le toast ou l'Historique.
+- **Notification dans l'application** : vérification toutes les minutes (Graph ne propose pas de notification de changement pour ces demandes). Un toast signale chaque nouvelle demande, et une pastille dans le menu affiche le nombre de demandes en attente.
+- Garde `intune` : rôle Administrateur Intune ou Administrateur général.
+- Graph répond 404 à `GET elevationRequests/{id}` alors que la demande existe. La demande est donc relue via la collection filtrée sur l'identifiant, qui doit être un GUID.
+
+### Fonctionnalité — Gestion des rôles
+
+- **Nouvel écran Rôles** : il sépare les **rôles directs** (comptes, applications) des **groupes de rôle** (groupes attribuables à un rôle, avec leurs membres). Les attributions éligibles PIM s'affichent quand elles sont lisibles.
+- Ajout et retrait d'attributions (`ROLE_ASSIGNMENT_ADD/REMOVE`, annulables) et des membres d'un groupe de rôle (`GROUP_MEMBER_ADD/REMOVE`). Le retrait du dernier Administrateur général est refusé.
+- Garde `roles` : rôle Administrateur de rôle privilégié ou Administrateur général.
+
+### Fonctionnalité — Conformité
+
+- **Nouvel écran Conformité**, en lecture seule, avec trois onglets :
+  - **Postes** (Intune) : état de conformité, répartition par système, stratégies, paramètres en échec ;
+  - **Secure Score** : score, évolution, recommandations ;
+  - **Purview** : étiquettes de confidentialité et de rétention.
+- Chaque section se désactive proprement si sa permission ou sa licence manque.
+
+### Fonctionnalité — Aperçu des rapports
+
+- Écran Rapports : un bouton **Afficher** montre le rapport dans la fenêtre, avec un onglet par feuille, un filtre, le tri par colonne et un affichage progressif. Le bouton **Exporter** télécharge directement le fichier Excel.
+
+### Configuration
+
+- **`GRAPH_FEATURES`** (`epm`, `roles`, `compliance`) : les permissions déléguées optionnelles ne sont demandées au login que pour les fonctionnalités activées. Demander un scope sans consentement bloquerait la connexion. Ces permissions sont à ajouter en type **Délégué** (voir README).
+- Les rôles **Administrateur Intune** et **Administrateur de rôle privilégié** permettent désormais de se connecter.
+- `useToast` renvoie une référence stable, ce qui évite les effets relancés à chaque rendu.
+
 ## [1.38.0] — 2026-11-30
 
 ### Fonctionnalité — Connexion des boîtes partagées

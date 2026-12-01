@@ -18,6 +18,7 @@ Cible : administrateurs M365. Echeance MVP : 31/03/2026.
 - SSO Microsoft via NextAuth v4 + Azure AD provider (rôle session `graph`)
 - **Compte administrateur local** (provider credentials `local`, rôle session `local`) : accès de secours **sans jeton Graph**, confiné à l'onglet Administration. Table Prisma `LocalAdmin` (hash bcrypt), géré depuis Administration par un admin SSO. Les routes Graph le rejettent nativement (pas d'`accessToken`).
 - Les droits sont ceux du compte connecte — pas de role applicatif custom
+- **Permissions optionnelles** : `GRAPH_FEATURES` (`epm`, `roles`, `compliance`) ajoute les scopes délégués de `OPTIONAL_SCOPES` (`src/lib/auth.ts`) au login ; ne jamais demander un scope non consenti sans passer par ce mécanisme (bloquerait la connexion). Permissions à déclarer en type **Délégué**
 - Token Graph recupere via le callback `jwt` de NextAuth, passe aux services via `getServerSession`
 - Appeler `getGraphClient(session.accessToken)` depuis `src/lib/graph.ts` dans chaque API route
 - **JWT pur** : pas de PrismaAdapter (supprime pour eviter boucle auth)
@@ -50,12 +51,12 @@ La detection du type se fait cote client dans `src/lib/account-types.ts` :
 - TypeScript strict, pas de `any` sauf adaptateurs tiers documentes
 - Validation Zod obligatoire cote serveur avant tout appel Graph API
 - Les appels Microsoft Graph passent uniquement par `src/services/graph/`
-- **Routes API** : `export const GET = graphRoute({ name, params, body, query, guard, forbidden }, handler)` de `src/lib/api-route.ts` (session, Zod, garde `"exchange" | "apps"`, erreurs). Refus métier : `throw new ApiError(status, message)`. Seules les routes ouvertes au compte local gardent `getServerSession`
+- **Routes API** : `export const GET = graphRoute({ name, params, body, query, guard, forbidden }, handler)` de `src/lib/api-route.ts` (session, Zod, garde `"exchange" | "apps" | "intune" | "roles"`, erreurs). Refus métier : `throw new ApiError(status, message)`. Seules les routes ouvertes au compte local gardent `getServerSession`
 - **Rôles** : constantes dans `src/lib/admin-roles.ts`, gardes dans `src/lib/admin-guard.ts` (jamais d'appel Graph direct)
 - **Interface** : requêtes partagées `usersQuery` / `groupsQuery` / `skusQuery` (`src/hooks/use-directory.ts`) ; composants `Notice`, `EmptyRow`, `LoadingRow`, `FilterChip` ; dates via `formatDate` / `formatDateTime` / `timeAgo` (`src/lib/format.ts`) ; localStorage via `createLocalStore` (pas de `setState` dans un effet)
 - **Tests (Windows)** : lancer `npx vitest run` depuis `C:\…` (majuscule), sinon toutes les suites échouent
 - Audit obligatoire dans chaque mutation via `logAudit({ ...actor, ... })` de `src/services/audit.ts`
-- Actions audit : `GROUP_MEMBER_ADD/REMOVE`, `GROUP_OWNER_ADD/REMOVE`, `GROUP_CREATE`, `DL_MEMBER_ADD/REMOVE`, `DL_OWNER_ADD/REMOVE`, `DL_CREATE`, `SHARED_MAILBOX_CREATE`, `MAILBOX_PERMISSION_ADD/REMOVE`, `USER_OFFBOARD`, `USER_GROUPS_COPY`, `USER_MAILBOX_ACCESS_COPY`, `COWORK_USAGE_IMPORT/DELETE`, `LOCAL_ADMIN_SET`, `LICENSE_ASSIGN/REMOVE`, `PASSWORD_RESET`, `APP_OWNER_ADD/REMOVE` (annulables), `APP_SECRET_REMOVE` (irréversible)
+- Actions audit : `GROUP_MEMBER_ADD/REMOVE`, `GROUP_OWNER_ADD/REMOVE`, `GROUP_CREATE`, `DL_MEMBER_ADD/REMOVE`, `DL_OWNER_ADD/REMOVE`, `DL_CREATE`, `SHARED_MAILBOX_CREATE`, `MAILBOX_PERMISSION_ADD/REMOVE`, `USER_OFFBOARD`, `USER_GROUPS_COPY`, `USER_MAILBOX_ACCESS_COPY`, `COWORK_USAGE_IMPORT/DELETE`, `LOCAL_ADMIN_SET`, `LICENSE_ASSIGN/REMOVE`, `PASSWORD_RESET`, `APP_OWNER_ADD/REMOVE` (annulables), `APP_SECRET_REMOVE` (irréversible), `EPM_ELEVATION_APPROVE/DENY/REVOKE` (approbation annulable par révocation), `ROLE_ASSIGNMENT_ADD/REMOVE` (annulables)
 
 ## Structure des dossiers
 
@@ -82,6 +83,9 @@ src/
       reports/admins/             # GET comptes administrateurs (roles Entra actifs + eligibles PIM)
       dashboard/posture/          # GET acces conditionnel, confiance MFA invites, synchro AD (Policy.Read.All)
       mailboxes/forwarding/summary/  # GET transferts au niveau boite de tout le tenant (pont Exchange)
+      elevations/                 # GET demandes Intune EPM (beta) + [id] POST approve/deny/revoke (garde intune)
+      roles/                      # GET roles directs + groupes de role ; assignments/ POST/DELETE ; groups/[id]/members/ (garde roles)
+      compliance/                 # GET devices (Intune), secure-score, purview (lecture seule, best-effort)
       audit/route.ts              # GET historique
     dashboard/
       page.tsx          # Tableau de bord principal (stats + SKUs + audit recent)

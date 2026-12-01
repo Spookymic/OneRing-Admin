@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Sidebar } from "./sidebar";
 import { InactivityWatcher } from "@/components/inactivity-watcher";
+import { ElevationWatcher } from "@/components/elevations/elevation-watcher";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,6 +61,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <InactivityWatcher timeoutMs={10 * 60 * 1000} />
+      {session?.role === "graph" && <ElevationWatcher />}
     </div>
   );
 }

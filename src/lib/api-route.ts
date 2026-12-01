@@ -16,7 +16,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession, type Session } from "next-auth";
 import { z, type ZodType } from "zod";
 import { authOptions } from "@/lib/auth";
-import { requireAppAdmin, requireExchangeAdmin } from "@/lib/admin-guard";
+import { requireAppAdmin, requireExchangeAdmin, requireIntuneAdmin, requireRoleAdmin } from "@/lib/admin-guard";
 import { ApiError, errorMessage, graphStatus } from "@/lib/api-error";
 
 /** Auteur d'une modification, au format attendu par `logAudit`. */
@@ -50,7 +50,7 @@ interface RouteOptions<P, B, Q> {
   body?: ZodType<B>;
   query?: ZodType<Q>;
   /** Rôle exigé avant d'exécuter le handler. */
-  guard?: "exchange" | "apps";
+  guard?: "exchange" | "apps" | "intune" | "roles";
   /** Message renvoyé si la validation échoue (sinon, le premier message Zod). */
   invalidMessage?: string;
   /**
@@ -116,6 +116,8 @@ export function graphRoute<P = Record<string, never>, B = undefined, Q = undefin
         : (undefined as Q);
       if (options.guard === "exchange") await requireExchangeAdmin(token);
       if (options.guard === "apps") await requireAppAdmin(token);
+      if (options.guard === "intune") await requireIntuneAdmin(token);
+      if (options.guard === "roles") await requireRoleAdmin(token);
 
       const result = await handler({ req: request, session, token, actor: auditActor(session), params, body, query });
       return result instanceof Response ? result : json(result ?? { success: true });

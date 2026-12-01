@@ -65,6 +65,26 @@ Outil d'administration centralisé pour Microsoft 365, conçu pour remplacer les
 - **« Supprimer partout »** (1 clic + confirmation) retire la machine de **tous les référentiels** où elle existe, sans changer de console — opération **irréversible** et **journalisée** (`DEVICE_DELETE`), avec résultat par source. Ne touche pas l'AD on-premise (postes hybrides — hors portée Graph)
 - **Badge « Propriétaire désactivé »** (croisement avec `accountEnabled`) et **surbrillance des noms en doublon** pour repérer machines orphelines et homonymes
 
+### Élévations (Intune EPM)
+
+- Demandes d'élévation **« validées par le support »** d'Intune Endpoint Privilege Management (30 derniers jours) : utilisateur, poste, fichier, éditeur, motif, statut ; filtres, recherche, export Excel
+- **Approuver / Refuser / Révoquer** avec justification obligatoire (enregistrée dans Intune), audit `EPM_ELEVATION_*` ; une approbation est annulable (révocation) depuis le toast ou l'Historique
+- **Notification dans l'application** : vérification toutes les minutes, toast à l'arrivée d'une nouvelle demande et pastille du nombre de demandes en attente dans le menu
+- Requiert une licence Intune EPM, `epm` dans `GRAPH_FEATURES`, le rôle Administrateur Intune (ou général) et la permission Intune « Endpoint Privilege Management Elevation Requests »
+
+### Rôles
+
+- Attributions de rôles Entra en distinguant **rôles directs** (attribués à un compte ou à une application) et **groupes de rôle** (groupes attribuables à un rôle, avec leurs membres) ; attributions éligibles PIM en lecture quand la licence le permet
+- **Ajout / retrait** d'une attribution et des membres d'un groupe de rôle, avec confirmation, audit (`ROLE_ASSIGNMENT_ADD/REMOVE`, `GROUP_MEMBER_ADD/REMOVE`) et annulation ; le retrait du dernier Administrateur général est refusé
+- Modifications réservées aux rôles Administrateur général et Administrateur de rôle privilégié ; requiert `roles` dans `GRAPH_FEATURES`
+
+### Conformité
+
+- **Conformité des postes** (Intune) : conformes / non conformes / en période de grâce, répartition par système, stratégies de conformité et paramètres en échec
+- **Posture de sécurité** : Microsoft Secure Score, évolution et recommandations (à faire / fait / risque accepté)
+- **Purview** : étiquettes de confidentialité et étiquettes de rétention
+- Lecture seule ; requiert `compliance` dans `GRAPH_FEATURES`. Chaque section se désactive proprement si sa permission ou sa licence manque
+
 ### Licences
 
 - Assignation / retrait par SKU, noms conviviaux, vue par utilisateur, ancienneté du compte
@@ -91,6 +111,7 @@ Outil d'administration centralisé pour Microsoft 365, conçu pour remplacer les
 ### Rapports
 
 - Écran dédié : **générateur d'exports Excel configurables**. On choisit un rapport, on sélectionne la portée, et on obtient un classeur avec une **feuille consolidée + une feuille par entité**
+- **« Afficher »** : consultation du rapport directement dans la fenêtre (un onglet par feuille, filtre, tri par colonne), puis téléchargement Excel si besoin ; **« Exporter »** télécharge directement
 - Rapports disponibles : **membres de listes de distribution** (multi-DL), **membres de groupes** (multi-groupes), **groupes par utilisateur** (multi-utilisateurs), **propriétaires de groupes/DL** (met en évidence ceux sans propriétaire), **utilisateurs & licences**, **état MFA des comptes**, **comptes administrateurs**
 - **État MFA** : MFA actif / inactif par compte, méthodes enregistrées, méthode par défaut, capacité sans mot de passe, origine (Interne / Invité), colonne Administrateur ; **comparatif internes / invités** et feuilles dédiées aux internes et aux invités sans MFA. Pour un invité, seules les méthodes enregistrées dans ce tenant sont visibles : un invité qui fait son MFA dans son tenant d'origine apparaît « Inactif ». Source : rapport Entra *User registration details* (licence Entra ID P1), avec repli automatique sur la lecture des méthodes compte par compte
 - **Comptes administrateurs** : tous les détenteurs d'un rôle Entra (attributions actives, y compris via un groupe attribuable à un rôle ; attributions éligibles PIM si licence Entra ID P2), rôles critiques signalés, statut du compte et état MFA ; feuilles Synthèse, Par compte, Attributions
@@ -156,6 +177,11 @@ Dans le portail Azure → App registrations → New registration :
    - `DeviceManagementManagedDevices.ReadWrite.All` — page Postes de travail : lecture et suppression des appareils **Intune** (MDM). Source ignorée si absente.
    - `DeviceManagementServiceConfig.ReadWrite.All` — page Postes de travail : lecture et suppression des inscriptions **Autopilot**. Source ignorée si absente.
 
+   Activables par fonctionnalité (variable `GRAPH_FEATURES`, liste séparée par des virgules). Elles ne sont demandées au login que si la fonctionnalité est activée, pour ne pas bloquer la connexion tant que le consentement n'est pas accordé. Ajouter les permissions en type **Délégué** (pas Application), accorder le consentement, renseigner `GRAPH_FEATURES`, recréer le conteneur puis se reconnecter :
+   - `epm` — `DeviceManagementConfiguration.ReadWrite.All` : écran **Élévations** (Intune EPM)
+   - `roles` — `RoleManagement.ReadWrite.Directory` : écran **Rôles** (ajout / retrait d'attributions)
+   - `compliance` — `DeviceManagementConfiguration.Read.All`, `SecurityEvents.Read.All`, `SensitivityLabel.Read`, `InformationProtectionPolicy.Read`, `RecordsManagement.Read.All` : écran **Conformité**
+
    > **Note** : les permissions **déléguées** ne sont actives que si elles figurent **à la fois** dans le consentement Azure **et** dans la chaîne `scope` demandée au login (`src/lib/auth.ts`) — toutes celles listées ci-dessus (requises + optionnelles déléguées) y sont déjà déclarées ; il suffit d'accorder le consentement admin puis de se reconnecter (jeton régénéré au login). `Sites.Read.All` fait exception : c'est une permission **Application** (voir ci-dessous), obtenue en app-only côté serveur, sans rapport avec le scope de login.
    >
    > **Message de statut Teams** : Microsoft Graph ne fournit **pas** de permission déléguée permettant de définir la présence/le statut d'un *autre* utilisateur (`Presence.ReadWrite.All` n'existe pas ; `Presence.ReadWrite` ne couvre que le compte connecté). Cette fonctionnalité reste donc inopérante pour un tiers et n'est pas incluse dans les scopes demandés.
@@ -185,6 +211,9 @@ EXO_BRIDGE_SECRET=        # Secret partagé app <-> bridge (en-tête X-Bridge-Se
 EXO_ORG=                  # Domaine tenant Exchange (ex: contoso.onmicrosoft.com)
 EXO_APP_ID=               # App ID de l'enregistrement app-only Exchange
 EXO_CERT_PASSWORD=        # Passphrase du certificat .pfx (choisir une valeur forte)
+
+# Fonctionnalités à permissions optionnelles (ex: epm,roles,compliance)
+GRAPH_FEATURES=
 ```
 
 > Les secrets ci-dessus sont sensibles : ne jamais les committer (déjà couverts par `.gitignore`) et privilégier une passphrase/mot de passe fort pour `EXO_CERT_PASSWORD` et `POSTGRES_PASSWORD`.

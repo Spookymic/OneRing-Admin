@@ -1,4 +1,5 @@
-import { graphFetch, graphFetchAll, graphBatch } from "@/lib/graph";
+import { graphFetchAll, graphBatch } from "@/lib/graph";
+import { listEligibilityInstances, listRoleDefinitions, resolvePrincipals } from "@/services/graph/role-management";
 import { listUsers, type M365User } from "@/services/graph/users";
 import {
   isMfaMethodType,
@@ -259,44 +260,20 @@ async function getEligibleAssignments(
     kind: AdminAssignment["kind"]
   ) => Promise<AdminAssignment[]>
 ): Promise<{ assignments: AdminAssignment[]; supported: boolean }> {
-  let instances: { principalId: string; roleDefinitionId: string }[];
-  try {
-    // Accept-Language explicite : fetch (Node) envoie « * », que le service PIM rejette
-    // (400 CultureNotFoundException).
-    instances = await graphFetchAll(
-      accessToken,
-      "/roleManagement/directory/roleEligibilityScheduleInstances?$select=principalId,roleDefinitionId",
-      { headers: { "Accept-Language": "en-US" } }
-    );
-  } catch (error) {
-    const status = httpStatus(error);
-    if (status === 403 || status === 400) return { assignments: [], supported: false };
-    throw error;
-  }
+  const instances = await listEligibilityInstances(accessToken);
+  if (instances === null) return { assignments: [], supported: false };
   if (instances.length === 0) return { assignments: [], supported: true };
 
   // Nom des rôles : les rôles intégrés ont roleDefinitionId = roleTemplateId.
   const roleNames = new Map(activatedRoles.map((r) => [r.roleTemplateId.toLowerCase(), r.displayName]));
   try {
-    const defs = await graphFetchAll<{ id: string; displayName: string }>(
-      accessToken,
-      "/roleManagement/directory/roleDefinitions?$select=id,displayName"
-    );
-    for (const d of defs) roleNames.set(d.id.toLowerCase(), d.displayName);
+    for (const d of await listRoleDefinitions(accessToken)) roleNames.set(d.id, d.displayName);
   } catch {
     /* noms des rôles non activés indisponibles : l'identifiant est affiché */
   }
 
   // Résolution des principaux (utilisateurs, groupes, applications) par lots.
-  const ids = [...new Set(instances.map((i) => i.principalId))];
-  const resolved = new Map<string, DirectoryObject>();
-  for (let i = 0; i < ids.length; i += 1000) {
-    const data = await graphFetch<{ value: DirectoryObject[] }>(accessToken, "/directoryObjects/getByIds", {
-      method: "POST",
-      body: JSON.stringify({ ids: ids.slice(i, i + 1000), types: ["user", "group", "servicePrincipal"] }),
-    });
-    for (const o of data.value ?? []) resolved.set(o.id, o);
-  }
+  const resolved = await resolvePrincipals(accessToken, instances.map((i) => i.principalId));
 
   const assignments = (
     await Promise.all(

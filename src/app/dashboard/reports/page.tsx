@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Loader } from "@/components/ui/loader";
-import { FileSpreadsheet, Inbox, Users2, UserSquare, Crown, Shield, Search, Check, CheckCheck, X, ShieldCheck, UserCog } from "lucide-react";
+import { FileSpreadsheet, Inbox, Users2, UserSquare, Crown, Shield, Search, Check, CheckCheck, X, ShieldCheck, UserCog, Eye } from "lucide-react";
+import { ReportPreview } from "@/components/reports/report-preview";
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -108,6 +109,9 @@ export default function ReportsPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [generating, setGenerating] = useState(false);
+  /** Rapport affiché dans la fenêtre (même classeur que l'export Excel). */
+  const [preview, setPreview] = useState<ReportWorkbook | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const report = REPORTS.find((r) => r.id === selected) ?? null;
 
@@ -155,6 +159,7 @@ export default function ReportsPage() {
     setSelected(id);
     setPicked(new Set());
     setSearch("");
+    setPreview(null);
   }
 
   function togglePick(id: string) {
@@ -191,27 +196,43 @@ export default function ReportsPage() {
   }
 
   async function download(wb: ReportWorkbook) {
-    await downloadXlsx(dl(wb.baseName), wb.sheets);
-    toast({ title: "Rapport généré", description: wb.summary });
+    setDownloading(true);
+    try {
+      await downloadXlsx(dl(wb.baseName), wb.sheets);
+      toast({ title: "Rapport généré", description: wb.summary });
+    } finally {
+      setDownloading(false);
+    }
   }
 
-  async function generate() {
+  /** Construit le classeur du rapport sélectionné (null si indisponible). */
+  async function build(id: ReportId): Promise<ReportWorkbook | null> {
+    switch (id) {
+      case "dl-members":
+      case "group-members":
+        return buildMembers(id);
+      case "user-groups":
+        return buildUserGroups();
+      case "group-owners":
+        return buildOwners();
+      case "users-licenses":
+        return buildUsersLicensesReport(users ?? [], skus ?? [], settings);
+      case "mfa-status":
+        return buildMfa();
+      case "admin-accounts":
+        return buildAdmins();
+    }
+  }
+
+  /** « Afficher » : aperçu dans la fenêtre ; « Exporter » : téléchargement Excel direct. */
+  async function generate(mode: "view" | "download") {
     if (!report) return;
     setGenerating(true);
     try {
-      if (report.id === "dl-members" || report.id === "group-members") {
-        await generateMembers(report.id);
-      } else if (report.id === "user-groups") {
-        await generateUserGroups();
-      } else if (report.id === "group-owners") {
-        await generateOwners();
-      } else if (report.id === "users-licenses") {
-        generateUsersLicenses();
-      } else if (report.id === "mfa-status") {
-        await generateMfa();
-      } else if (report.id === "admin-accounts") {
-        await generateAdmins();
-      }
+      const wb = await build(report.id);
+      if (!wb) return;
+      if (mode === "view") setPreview(wb);
+      else await download(wb);
     } catch (e) {
       toast({ title: "Erreur", description: errorMessage(e) || "Génération impossible", variant: "destructive" });
     } finally {
@@ -220,7 +241,7 @@ export default function ReportsPage() {
   }
 
   // ── Membres de groupes / DL ────────────────────────────────────────
-  async function generateMembers(id: "dl-members" | "group-members") {
+  async function buildMembers(id: "dl-members" | "group-members") {
     const chosen = pickOptions.filter((o) => picked.has(o.id));
     const groupById = new Map((groups ?? []).map((g) => [g.id, g]));
     const payload = {
@@ -233,41 +254,33 @@ export default function ReportsPage() {
       postReport<{ entities: MembersEntity[] }>("/api/reports/members", payload),
       getUsers(),
     ]);
-    await download(buildMembersReport(id === "dl-members" ? "distribution" : "groups", entities, list));
+    return buildMembersReport(id === "dl-members" ? "distribution" : "groups", entities, list);
   }
 
   // ── Groupes par utilisateur ────────────────────────────────────────
-  async function generateUserGroups() {
+  async function buildUserGroups() {
     const chosen = pickOptions.filter((o) => picked.has(o.id));
     const payload = { users: chosen.map((o) => ({ id: o.id, name: o.label, upn: o.sub ?? "" })) };
     const [{ entities }, list] = await Promise.all([
       postReport<{ entities: UserGroupsEntity[] }>("/api/reports/user-groups", payload),
       getUsers(),
     ]);
-    await download(buildUserGroupsReport(entities, list));
+    return buildUserGroupsReport(entities, list);
   }
 
   // ── Propriétaires (tous les groupes/DL) ────────────────────────────
-  async function generateOwners() {
+  async function buildOwners() {
     const all = groups ?? [];
     const payload = { entities: all.map((g) => ({ id: g.id, name: g.displayName, type: GROUP_TYPE_SHORT[g.type] })) };
     const [{ entities }, list] = await Promise.all([
       postReport<{ entities: OwnersEntity[] }>("/api/reports/owners", payload),
       getUsers(),
     ]);
-    await download(buildOwnersReport(entities, list));
-  }
-
-  // ── Utilisateurs & licences (client) ───────────────────────────────
-  function generateUsersLicenses() {
-    const wb = buildUsersLicensesReport(users ?? [], skus ?? [], settings);
-    // Téléchargement non attendu (comportement historique) : le toast s'affiche aussitôt.
-    void downloadXlsx(dl(wb.baseName), wb.sheets);
-    toast({ title: "Rapport généré", description: wb.summary });
+    return buildOwnersReport(entities, list);
   }
 
   // ── État MFA ───────────────────────────────────────────────────────
-  async function generateMfa() {
+  async function buildMfa(): Promise<ReportWorkbook | null> {
     const [mfa, list, admins] = await Promise.all([
       queryClient.fetchQuery(mfaReportQuery),
       getUsers(),
@@ -276,19 +289,19 @@ export default function ReportsPage() {
     ]);
     if (!mfa.supported) {
       toast({ title: "État MFA indisponible", description: mfa.reason, variant: "destructive" });
-      return;
+      return null;
     }
-    await download(buildMfaReport({ mfa, users: list, admins, patterns: settings }));
+    return buildMfaReport({ mfa, users: list, admins, patterns: settings });
   }
 
   // ── Comptes administrateurs ────────────────────────────────────────
-  async function generateAdmins() {
+  async function buildAdmins() {
     const [admins, mfa] = await Promise.all([
       queryClient.fetchQuery(adminReportQuery),
       // Colonne « MFA » : best-effort
       queryClient.fetchQuery(mfaReportQuery).catch(() => null),
     ]);
-    await download(buildAdminsReport(admins, mfa));
+    return buildAdminsReport(admins, mfa);
   }
 
   // Bouton de génération : activable ?
@@ -308,8 +321,8 @@ export default function ReportsPage() {
       <div className="mb-6">
         <h2 className="text-2xl font-bold">Rapports</h2>
         <p className="text-sm text-foreground/50 mt-0.5">
-          Générez des exports Excel personnalisés. Chaque rapport produit une feuille <strong>consolidée</strong>{" "}
-          plus une feuille par entité sélectionnée.
+          Consultez les rapports directement dans la fenêtre ou exportez-les en Excel. Chaque rapport produit une
+          feuille <strong>consolidée</strong> plus une feuille par entité sélectionnée.
         </p>
       </div>
 
@@ -346,10 +359,16 @@ export default function ReportsPage() {
               <report.icon className="h-4 w-4 text-primary" />
               {report.title}
             </h3>
-            <Button onClick={generate} disabled={!canGenerate}>
-              <FileSpreadsheet className="h-4 w-4 mr-1" />
-              {generating ? "Génération…" : "Générer l'export"}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => generate("view")} disabled={!canGenerate}>
+                <Eye className="h-4 w-4 mr-1" />
+                {generating ? "Génération…" : "Afficher"}
+              </Button>
+              <Button onClick={() => generate("download")} disabled={!canGenerate}>
+                <FileSpreadsheet className="h-4 w-4 mr-1" />
+                Exporter
+              </Button>
+            </div>
           </div>
 
           {needsPicker ? (
@@ -417,10 +436,19 @@ export default function ReportsPage() {
                 : report.pick === "all-groups"
                   ? `Ce rapport couvre tous les groupes et listes de distribution${groups ? ` (${groups.length})` : ""}.`
                   : `Ce rapport couvre tous les comptes utilisateurs${users ? ` (${users.length})` : ""}.`}
-              {" "}Cliquez sur « Générer l&apos;export ».
+              {" "}Cliquez sur « Afficher » pour consulter les données ici, ou « Exporter » pour le fichier Excel.
             </p>
           )}
         </div>
+      )}
+
+      {report && preview && (
+        <ReportPreview
+          workbook={preview}
+          downloading={downloading}
+          onDownload={() => download(preview)}
+          onClose={() => setPreview(null)}
+        />
       )}
 
       {!report && (

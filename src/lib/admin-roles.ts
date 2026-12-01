@@ -19,6 +19,7 @@ export const ROLE = {
   APPLICATION_ADMIN: "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3",
   CLOUD_APPLICATION_ADMIN: "158c047a-c907-4556-b7ef-446551a6b5f7",
   TEAMS_ADMIN: "69091246-20e8-4a56-aa4d-066075b2a7a8",
+  INTUNE_ADMIN: "3a2c62db-5318-420d-8d74-23affee5d9d5",
 } as const;
 
 /**
@@ -29,6 +30,7 @@ export const ROLE = {
 export const SIGNIN_ROLES: ReadonlySet<string> = new Set([
   ROLE.GLOBAL_ADMIN, ROLE.USER_ADMIN, ROLE.HELPDESK_ADMIN, ROLE.LICENSE_ADMIN, ROLE.GROUPS_ADMIN,
   ROLE.EXCHANGE_ADMIN, ROLE.SECURITY_ADMIN, ROLE.AUTHENTICATION_ADMIN, ROLE.APPLICATION_ADMIN, ROLE.TEAMS_ADMIN,
+  ROLE.INTUNE_ADMIN, ROLE.PRIVILEGED_ROLE_ADMIN,
 ]);
 
 /** Rôles autorisant les opérations via le pont Exchange (qui agit en app-only). */
@@ -39,6 +41,16 @@ export const EXCHANGE_ROLES: ReadonlySet<string> = new Set([
 /** Rôles autorisant la modification des inscriptions d'applications (propriétaires, secrets). */
 export const APP_ROLES: ReadonlySet<string> = new Set([
   ROLE.GLOBAL_ADMIN, ROLE.APPLICATION_ADMIN, ROLE.CLOUD_APPLICATION_ADMIN,
+]);
+
+/** Rôles autorisant les décisions sur les demandes d'élévation Intune EPM. */
+export const INTUNE_ROLES: ReadonlySet<string> = new Set([
+  ROLE.GLOBAL_ADMIN, ROLE.INTUNE_ADMIN,
+]);
+
+/** Rôles autorisant la gestion des attributions de rôles Entra (écran Rôles). */
+export const ROLE_ADMIN_ROLES: ReadonlySet<string> = new Set([
+  ROLE.GLOBAL_ADMIN, ROLE.PRIVILEGED_ROLE_ADMIN,
 ]);
 
 /** Rôles critiques signalés dans le rapport des administrateurs. */

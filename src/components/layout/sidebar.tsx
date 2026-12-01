@@ -7,8 +7,11 @@ import { cn } from "@/lib/utils";
 import {
   Users, Shield, History, LogOut, LayoutDashboard, Users2,
   Settings, Eye, X, Check, Inbox, Network, KeyRound, Sun, Moon, Monitor, HardDrive, UserX, Globe, ShieldAlert,
-  ChevronDown, Activity, FileSpreadsheet, Forward, Sparkles, AppWindow,
+  ChevronDown, Activity, FileSpreadsheet, Forward, Sparkles, AppWindow, ShieldCheck, UserCog, BadgeCheck,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { elevationsQuery } from "@/hooks/use-elevations";
+import { pendingRequests } from "@/lib/elevations";
 import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
@@ -30,10 +33,13 @@ const navItems = [
   { href: "/dashboard/sharepoint-sites", label: "Sites SharePoint", icon: Globe },
   { href: "/dashboard/conditional-access", label: "Accès conditionnel", icon: ShieldAlert },
   { href: "/dashboard/sign-in-logs", label: "Journaux de connexion", icon: Activity },
+  { href: "/dashboard/roles", label: "Rôles", icon: UserCog },
   { href: "/dashboard/applications", label: "Applications", icon: AppWindow },
   { href: "/dashboard/credentials", label: "Secrets & certificats", icon: KeyRound },
   { href: "/dashboard/deleted-accounts", label: "Comptes supprimés", icon: UserX },
   { href: "/dashboard/devices", label: "Postes de travail", icon: Monitor },
+  { href: "/dashboard/elevations", label: "Élévations", icon: ShieldCheck },
+  { href: "/dashboard/compliance", label: "Conformité", icon: BadgeCheck },
   { href: "/dashboard/reports", label: "Rapports", icon: FileSpreadsheet },
   { href: "/dashboard/audit", label: "Historique", icon: History },
 ];
@@ -54,6 +60,10 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
 
   // L'admin local (accès de secours) n'a accès qu'à l'Administration, via le menu utilisateur
   const visibleNav = session?.role === "local" ? [] : navItems;
+
+  // Demandes d'élévation EPM en attente (même requête que la surveillance du shell : un seul appel)
+  const { data: elevations } = useQuery({ ...elevationsQuery, enabled: session?.role === "graph" });
+  const pendingElevations = elevations?.supported ? pendingRequests(elevations.items).length : 0;
 
   function closeUserMenu() {
     setUserMenuOpen(false);
@@ -239,12 +249,20 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
             >
               <Icon className="h-4 w-4" />
               {label}
+              {href === "/dashboard/elevations" && pendingElevations > 0 && (
+                <span
+                  className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                  aria-label={`${pendingElevations} demande(s) en attente`}
+                >
+                  {pendingElevations}
+                </span>
+              )}
             </Link>
           );
         })}
       </nav>
 
-      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.38.0</p>
+      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.39.0</p>
     </aside>
   );
 }

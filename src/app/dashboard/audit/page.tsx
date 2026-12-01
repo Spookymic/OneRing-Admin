@@ -29,6 +29,8 @@ const ROLLBACKABLE = new Set([
   "MAILBOX_PERMISSION_ADD", "MAILBOX_PERMISSION_REMOVE",
   "ACCOUNT_DISABLE", "ACCOUNT_ENABLE",
   "APP_OWNER_ADD", "APP_OWNER_REMOVE",
+  "EPM_ELEVATION_APPROVE",
+  "ROLE_ASSIGNMENT_ADD", "ROLE_ASSIGNMENT_REMOVE",
 ]);
 
 const actionLabels: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
@@ -44,6 +46,8 @@ const actionLabels: Record<string, { label: string; variant: "default" | "second
   ACCOUNT_ENABLE:      { label: "Compte réactivé",  variant: "default" },
   ROLE_ASSIGN:         { label: "Rôle attribué",    variant: "default" },
   ROLE_REMOVE:         { label: "Rôle retiré",      variant: "destructive" },
+  ROLE_ASSIGNMENT_ADD:    { label: "Attribution de rôle", variant: "default" },
+  ROLE_ASSIGNMENT_REMOVE: { label: "Retrait de rôle",     variant: "destructive" },
   OOO_UPDATE:          { label: "Absence mail",     variant: "secondary" },
   TEAMS_STATUS_UPDATE:   { label: "Statut Teams",     variant: "secondary" },
   DEVICE_DELETE:         { label: "Machine supprimée", variant: "destructive" },
@@ -55,6 +59,9 @@ const actionLabels: Record<string, { label: string; variant: "default" | "second
   APP_OWNER_ADD:         { label: "Propriétaire d'app ajouté", variant: "default" },
   APP_OWNER_REMOVE:      { label: "Propriétaire d'app retiré", variant: "destructive" },
   APP_SECRET_REMOVE:     { label: "Secret d'app supprimé", variant: "destructive" },
+  EPM_ELEVATION_APPROVE: { label: "Élévation approuvée", variant: "default" },
+  EPM_ELEVATION_DENY:    { label: "Élévation refusée", variant: "destructive" },
+  EPM_ELEVATION_REVOKE:  { label: "Élévation révoquée", variant: "destructive" },
 };
 
 function buildDescription(log: {
@@ -71,10 +78,21 @@ function buildDescription(log: {
       return `${after.userName ?? "Utilisateur"} désigné propriétaire de l'application « ${log.targetName} »`;
     case "APP_OWNER_REMOVE":
       return `${before.userName ?? "Utilisateur"} retiré des propriétaires de l'application « ${log.targetName} »`;
+    case "EPM_ELEVATION_APPROVE":
+    case "EPM_ELEVATION_DENY":
+    case "EPM_ELEVATION_REVOKE": {
+      const verb = log.action === "EPM_ELEVATION_APPROVE" ? "approuvée" : log.action === "EPM_ELEVATION_DENY" ? "refusée" : "révoquée";
+      const info = log.action === "EPM_ELEVATION_REVOKE" ? before : after;
+      const who = info.requestedBy ? ` pour ${info.requestedBy}` : "";
+      const device = info.deviceName ? ` sur ${info.deviceName}` : "";
+      return `Élévation de « ${log.targetName} » ${verb}${who}${device}`;
+    }
     case "APP_SECRET_REMOVE":
       return `Secret « ${before.secretName ?? before.keyId ?? "?"} » supprimé de l'application « ${log.targetName} » (irréversible)`;
 
     case "GROUP_MEMBER_ADD":
+      if (after.addedUserName && after.roleGroup)
+        return `${after.addedUserName} ajouté au groupe de rôle « ${log.targetName} » (${after.roleNames ?? "rôle Entra"})`;
       if (after.addedUserName)
         return `${after.addedUserName} ajouté au groupe « ${log.targetName} »`;
       if (after.groupName)
@@ -82,6 +100,8 @@ function buildDescription(log: {
       return `Membre ajouté au groupe « ${log.targetName} »`;
 
     case "GROUP_MEMBER_REMOVE":
+      if (before.removedUserName && before.roleGroup)
+        return `${before.removedUserName} retiré du groupe de rôle « ${log.targetName} » (${before.roleNames ?? "rôle Entra"})`;
       if (before.removedUserName)
         return `${before.removedUserName} retiré du groupe « ${log.targetName} »`;
       if (before.groupName)
@@ -138,6 +158,12 @@ function buildDescription(log: {
 
     case "ACCOUNT_ENABLE":
       return `Compte de ${log.targetName} réactivé`;
+
+    case "ROLE_ASSIGNMENT_ADD":
+      return `Rôle Entra « ${after.roleName ?? after.roleDefinitionId ?? "?"} » attribué directement à ${log.targetName}`;
+
+    case "ROLE_ASSIGNMENT_REMOVE":
+      return `Attribution directe du rôle Entra « ${before.roleName ?? before.roleDefinitionId ?? "?"} » retirée de ${log.targetName}`;
 
     case "ROLE_ASSIGN": {
       const roleName = after.roleName ?? "?";
@@ -201,7 +227,9 @@ export default function AuditPage() {
       const description =
         err.message === "exchange_forbidden"
           ? "Un rôle Exchange Administrator est requis."
-          : err.message;
+          : err.message === "roles_forbidden"
+            ? "Un rôle Administrateur général ou Administrateur de rôle privilégié est requis."
+            : err.message;
       toast({ title: "Échec de l'annulation", description, variant: "destructive" });
     },
   });

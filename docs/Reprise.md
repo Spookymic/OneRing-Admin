@@ -7,7 +7,7 @@ Ce document permet de reprendre le projet rapidement entre deux sessions Claude.
 Outil Next.js 16 + TypeScript remplaçant les consoles M365 (Entra, Exchange, Admin Center).
 Auth SSO Microsoft (NextAuth v4 + Azure AD). Appels Microsoft Graph API. Audit log PostgreSQL. Échéance : 31/03/2026.
 
-## Version actuelle : 1.38.0 (2026-11-30)
+## Version actuelle : 1.39.0 (2026-12-01)
 
 Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 
@@ -58,6 +58,11 @@ Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 | Copie des accès utilisateur | Terminé | Fiche user → Groupes → « Copier vers… » : groupes + délégations boîtes partagées, aperçu (à ajouter / déjà attribué / non copiable), rapport final exportable, annulation. `POST /api/users/[id]/groups/copy` et `/shared-mailboxes/copy`, audit `USER_GROUPS_COPY` / `USER_MAILBOX_ACCESS_COPY` + une entrée par ajout |
 | Boîtes partagées d'un utilisateur | Terminé | Onglet « Boîtes partagées » de la fiche user (export + copie), `GET /api/users/[id]/shared-mailboxes`, endpoint pont `GET /mailbox/user-access` (délégations directes) adossé à un index construit par tranches de ~8 s puis mis en cache 30 min (`ExoHelpers.psm1`), progression côté UI (`useUserSharedMailboxes`), garde `isExchangeAdmin` |
 | Écran Redirections mail | Terminé | Pour un compte : transferts de boîte + règles de boîte (sortant), boîtes qui lui transfèrent + scan optionnel des règles de tout le tenant (entrant), règles de flux. Endpoint pont `GET /mailbox/forwarding`, lecture seule, garde `isExchangeAdmin` |
+| Écran Élévations (Intune EPM) | Terminé | v1.39.0 : liste, approbation / refus / révocation (audit `EPM_ELEVATION_*`, rollback = révocation), notification in-app par sondage 60 s (`ElevationWatcher`, pastille du menu). Graph beta ; `GET /{id}` renvoie 404 → relecture via `$filter=id eq`. Approbation réelle à confirmer en session |
+| Écran Rôles | Terminé | v1.39.0 : rôles directs / groupes de rôle, ajout-retrait (audit `ROLE_ASSIGNMENT_ADD/REMOVE`, rollback), garde `roles`, protection du dernier Administrateur général. À valider : éligibles PIM, retrait d'une attribution gérée par PIM |
+| Écran Conformité | Terminé | v1.39.0 : postes Intune, Secure Score, Purview (lecture seule, best-effort). À valider : valeurs réelles de `controlStateUpdates.state`, sous-étiquettes sans `$expand` |
+| Aperçu des rapports | Terminé | v1.39.0 : bouton « Afficher » (`ReportPreview`, `src/lib/reports/preview.ts`) |
+| Permissions optionnelles | Terminé | v1.39.0 : `GRAPH_FEATURES=epm,roles,compliance` (`OPTIONAL_SCOPES` dans `src/lib/auth.ts`) — permissions en type **Délégué** |
 | Rollback UI | À faire | payloadBefore présent, bouton UI manquant |
 
 ## Adaptations techniques notables
