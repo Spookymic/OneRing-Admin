@@ -7,7 +7,7 @@ Ce document permet de reprendre le projet rapidement entre deux sessions Claude.
 Outil Next.js 16 + TypeScript remplaçant les consoles M365 (Entra, Exchange, Admin Center).
 Auth SSO Microsoft (NextAuth v4 + Azure AD). Appels Microsoft Graph API. Audit log PostgreSQL. Échéance : 31/03/2026.
 
-## Version actuelle : 1.39.0 (2026-12-01)
+## Version actuelle : 1.40.0 (2026-12-07)
 
 Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 
@@ -63,6 +63,7 @@ Voir [CHANGELOG.md](../CHANGELOG.md) pour le détail des modifications.
 | Écran Conformité | Terminé | v1.39.0 : postes Intune, Secure Score, Purview (lecture seule, best-effort). À valider : valeurs réelles de `controlStateUpdates.state`, sous-étiquettes sans `$expand` |
 | Aperçu des rapports | Terminé | v1.39.0 : bouton « Afficher » (`ReportPreview`, `src/lib/reports/preview.ts`) |
 | Permissions optionnelles | Terminé | v1.39.0 : `GRAPH_FEATURES=epm,roles,compliance` (`OPTIONAL_SCOPES` dans `src/lib/auth.ts`) — permissions en type **Délégué** |
+| Écran Partages externes | Terminé | v1.40.0 : analyse en arrière-plan (`src/services/sharing-scan.ts`, tables `sharing_scans` / `sharing_entries`), classement pur dans `src/lib/sharing.ts` (externe, orphelins, constats), garde `sharepoint`. À valider : durée réelle sur 932 sites, détection des externes SharePoint (`urn:spo:guest`) |
 | Rollback UI | À faire | payloadBefore présent, bouton UI manquant |
 
 ## Adaptations techniques notables

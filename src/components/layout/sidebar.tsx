@@ -8,6 +8,7 @@ import {
   Users, Shield, History, LogOut, LayoutDashboard, Users2,
   Settings, Eye, X, Check, Inbox, Network, KeyRound, Sun, Moon, Monitor, HardDrive, UserX, Globe, ShieldAlert,
   ChevronDown, Activity, FileSpreadsheet, Forward, Sparkles, AppWindow, ShieldCheck, UserCog, BadgeCheck,
+  Share2,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { elevationsQuery } from "@/hooks/use-elevations";
@@ -31,6 +32,7 @@ const navItems = [
   { href: "/dashboard/copilot", label: "Copilot", icon: Sparkles },
   { href: "/dashboard/storage", label: "Stockage", icon: HardDrive },
   { href: "/dashboard/sharepoint-sites", label: "Sites SharePoint", icon: Globe },
+  { href: "/dashboard/sharepoint-sharing", label: "Partages externes", icon: Share2 },
   { href: "/dashboard/conditional-access", label: "Accès conditionnel", icon: ShieldAlert },
   { href: "/dashboard/sign-in-logs", label: "Journaux de connexion", icon: Activity },
   { href: "/dashboard/roles", label: "Rôles", icon: UserCog },
@@ -262,7 +264,7 @@ export function Sidebar({ onClose }: SidebarProps = {}) {
         })}
       </nav>
 
-      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.39.0</p>
+      <p className="text-center text-white/25 text-xs py-3 border-t border-white/10">v1.40.0</p>
     </aside>
   );
 }

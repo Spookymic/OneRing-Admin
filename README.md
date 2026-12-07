@@ -55,6 +55,13 @@ Outil d'administration centralisé pour Microsoft 365, conçu pour remplacer les
 - Écran dédié : tableau triable des sites (volumes, fichiers, activité, pages vues), recherche
 - **Info-bulle de paramétrage par site** (via PnP app-only) : partage externe, verrou, étiquette de confidentialité, quota configuré, modèle, hub, connexion à un Groupe M365, accès conditionnel, scripts personnalisés
 
+### Partages externes
+
+- Inventaire des fichiers et dossiers SharePoint / OneDrive partagés : type de partage (lien « Tout le monde », organisation, personnes, accès direct), destinataire (invité Entra, externe SharePoint, domaine externe), droit, expiration, mot de passe
+- **Partages orphelins** : destinataire supprimé ou désactivé, OneDrive dont le propriétaire est parti. Également : liens anonymes, liens externes sans expiration, modification externe
+- Vues Partages / Avec qui / Par site, filtres, recherche, export Excel (3 feuilles)
+- Analyse en arrière-plan, avec ou sans les OneDrive. Elle peut durer plusieurs dizaines de minutes sur un grand tenant. Elle requiert `Sites.Read.All` (Application) et le rôle Administrateur SharePoint ou général. Lecture seule
+
 ### Comptes supprimés
 
 - Écran dédié listant la **corbeille Azure AD** (comptes supprimés < 30 j avant purge) : nom, UPN, **SID**, date de suppression, jours restants — utile pour corréler avec les délégations orphelines
@@ -120,7 +127,7 @@ Outil d'administration centralisé pour Microsoft 365, conçu pour remplacer les
 
 ### Exports Excel
 
-- **Exports `.xlsx`** sur tous les écrans en liste (Utilisateurs, Groupes, Licences, Boîtes partagées, Stockage, Sites SharePoint, Accès conditionnel, Journaux de connexion, Comptes supprimés, Délégations orphelines, Secrets & certificats, inactifs, Postes de travail, Copilot, Historique) — colonnes détaillées, respectent les filtres en cours
+- **Exports `.xlsx`** sur tous les écrans en liste (Utilisateurs, Groupes, Licences, Boîtes partagées, Stockage, Sites SharePoint, Partages externes, Accès conditionnel, Journaux de connexion, Comptes supprimés, Délégations orphelines, Secrets & certificats, inactifs, Postes de travail, Copilot, Historique) — colonnes détaillées, respectent les filtres en cours
 - **Tableau de bord** : export global multi-onglets (« Tout exporter ») + un export par cadre
 
 ### Confort & accessibilité

@@ -115,3 +115,69 @@ model AppCreation {
 
   @@map("app_creations")
 }
+
+/// Analyse des partages SharePoint / OneDrive (tâche de fond, jeton app-only Sites.Read.All).
+model SharingScan {
+  id             String         @id @default(uuid())
+  /// running | completed | failed
+  status         String         @default("running")
+  startedBy      String
+  includeOneDrive Boolean       @default(true)
+  /// Domaines vérifiés du tenant au lancement (détection des destinataires externes).
+  domains        Json
+  sitesTotal     Int            @default(0)
+  sitesDone      Int            @default(0)
+  sitesFailed    Int            @default(0)
+  itemsScanned   Int            @default(0)
+  sharesFound    Int            @default(0)
+  error          String?
+  startedAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  finishedAt     DateTime?
+  entries        SharingEntry[]
+
+  @@index([startedAt])
+  @@map("sharing_scans")
+}
+
+/// Un partage explicite (lien ou accès direct) d'un fichier / dossier, une ligne par destinataire.
+model SharingEntry {
+  id             String      @id @default(uuid())
+  scanId         String
+  scan           SharingScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  siteName       String
+  siteUrl        String
+  isOneDrive     Boolean
+  ownerId        String?
+  ownerName      String?
+  ownerEmail     String?
+  driveName      String
+  itemId         String
+  itemName       String
+  itemPath       String
+  itemUrl        String?
+  isFolder       Boolean
+  permissionId   String
+  /// link | direct
+  kind           String
+  /// anonymous | organization | users | existingAccess (liens uniquement)
+  linkScope      String?
+  /// view | edit | review | embed | blocksDownload (liens uniquement)
+  linkType       String?
+  roles          String
+  expiresAt      DateTime?
+  hasPassword    Boolean     @default(false)
+  /// anyone | organization | user | group | none
+  granteeKind    String
+  granteeId      String?
+  granteeName    String?
+  granteeEmail   String?
+  granteeLogin   String?
+  external       Boolean
+  /// anonymous | guest | spo_guest | domain
+  externalReason String?
+  sharedBy       String?
+
+  @@index([scanId])
+  @@map("sharing_entries")
+}

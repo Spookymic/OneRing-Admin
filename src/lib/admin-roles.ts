@@ -20,6 +20,7 @@ export const ROLE = {
   CLOUD_APPLICATION_ADMIN: "158c047a-c907-4556-b7ef-446551a6b5f7",
   TEAMS_ADMIN: "69091246-20e8-4a56-aa4d-066075b2a7a8",
   INTUNE_ADMIN: "3a2c62db-5318-420d-8d74-23affee5d9d5",
+  SHAREPOINT_ADMIN: "f28a1f50-f6e7-4571-818b-6a12f2af6b6c",
 } as const;
 
 /**
@@ -30,7 +31,7 @@ export const ROLE = {
 export const SIGNIN_ROLES: ReadonlySet<string> = new Set([
   ROLE.GLOBAL_ADMIN, ROLE.USER_ADMIN, ROLE.HELPDESK_ADMIN, ROLE.LICENSE_ADMIN, ROLE.GROUPS_ADMIN,
   ROLE.EXCHANGE_ADMIN, ROLE.SECURITY_ADMIN, ROLE.AUTHENTICATION_ADMIN, ROLE.APPLICATION_ADMIN, ROLE.TEAMS_ADMIN,
-  ROLE.INTUNE_ADMIN, ROLE.PRIVILEGED_ROLE_ADMIN,
+  ROLE.INTUNE_ADMIN, ROLE.PRIVILEGED_ROLE_ADMIN, ROLE.SHAREPOINT_ADMIN,
 ]);
 
 /** Rôles autorisant les opérations via le pont Exchange (qui agit en app-only). */
@@ -51,6 +52,11 @@ export const INTUNE_ROLES: ReadonlySet<string> = new Set([
 /** Rôles autorisant la gestion des attributions de rôles Entra (écran Rôles). */
 export const ROLE_ADMIN_ROLES: ReadonlySet<string> = new Set([
   ROLE.GLOBAL_ADMIN, ROLE.PRIVILEGED_ROLE_ADMIN,
+]);
+
+/** Rôles autorisant l'analyse des partages SharePoint / OneDrive (noms de fichiers de tout le tenant). */
+export const SHAREPOINT_ROLES: ReadonlySet<string> = new Set([
+  ROLE.GLOBAL_ADMIN, ROLE.SHAREPOINT_ADMIN,
 ]);
 
 /** Rôles critiques signalés dans le rapport des administrateurs. */

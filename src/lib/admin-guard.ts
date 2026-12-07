@@ -6,7 +6,7 @@
  * qui agit en app-only avec un rôle Exchange Administrator — donc PAS avec les droits du compte
  * connecté (voir docs/ADR-001-pont-exchange.md, §4).
  */
-import { APP_ROLES, EXCHANGE_ROLES, INTUNE_ROLES, ROLE_ADMIN_ROLES, hasAnyRole } from "@/lib/admin-roles";
+import { APP_ROLES, EXCHANGE_ROLES, INTUNE_ROLES, ROLE_ADMIN_ROLES, SHAREPOINT_ROLES, hasAnyRole } from "@/lib/admin-roles";
 import { ApiError } from "@/lib/api-error";
 import { listMyRoleTemplateIds } from "@/services/graph/roles";
 
@@ -30,6 +30,9 @@ export const isIntuneAdmin = (accessToken: string) => hasRole(accessToken, INTUN
 /** Vrai si le compte connecté peut gérer les rôles Entra (Administrateur général ou de rôle privilégié). */
 export const isRoleAdmin = (accessToken: string) => hasRole(accessToken, ROLE_ADMIN_ROLES);
 
+/** Vrai si le compte connecté est administrateur SharePoint (ou Administrateur général). */
+export const isSharePointAdmin = (accessToken: string) => hasRole(accessToken, SHAREPOINT_ROLES);
+
 /** Lève une erreur 403 `exchange_forbidden` si le compte n'est pas administrateur Exchange. */
 export async function requireExchangeAdmin(accessToken: string): Promise<void> {
   if (!(await isExchangeAdmin(accessToken))) throw new ApiError(403, "exchange_forbidden");
@@ -48,4 +51,9 @@ export async function requireIntuneAdmin(accessToken: string): Promise<void> {
 /** Lève une erreur 403 `roles_forbidden` si le compte ne peut pas gérer les rôles Entra. */
 export async function requireRoleAdmin(accessToken: string): Promise<void> {
   if (!(await isRoleAdmin(accessToken))) throw new ApiError(403, "roles_forbidden");
+}
+
+/** Lève une erreur 403 `sharepoint_forbidden` si le compte n'est pas administrateur SharePoint. */
+export async function requireSharePointAdmin(accessToken: string): Promise<void> {
+  if (!(await isSharePointAdmin(accessToken))) throw new ApiError(403, "sharepoint_forbidden");
 }

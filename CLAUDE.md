@@ -51,7 +51,7 @@ La detection du type se fait cote client dans `src/lib/account-types.ts` :
 - TypeScript strict, pas de `any` sauf adaptateurs tiers documentes
 - Validation Zod obligatoire cote serveur avant tout appel Graph API
 - Les appels Microsoft Graph passent uniquement par `src/services/graph/`
-- **Routes API** : `export const GET = graphRoute({ name, params, body, query, guard, forbidden }, handler)` de `src/lib/api-route.ts` (session, Zod, garde `"exchange" | "apps" | "intune" | "roles"`, erreurs). Refus métier : `throw new ApiError(status, message)`. Seules les routes ouvertes au compte local gardent `getServerSession`
+- **Routes API** : `export const GET = graphRoute({ name, params, body, query, guard, forbidden }, handler)` de `src/lib/api-route.ts` (session, Zod, garde `"exchange" | "apps" | "intune" | "roles" | "sharepoint"`, erreurs). Refus métier : `throw new ApiError(status, message)`. Seules les routes ouvertes au compte local gardent `getServerSession`
 - **Rôles** : constantes dans `src/lib/admin-roles.ts`, gardes dans `src/lib/admin-guard.ts` (jamais d'appel Graph direct)
 - **Interface** : requêtes partagées `usersQuery` / `groupsQuery` / `skusQuery` (`src/hooks/use-directory.ts`) ; composants `Notice`, `EmptyRow`, `LoadingRow`, `FilterChip` ; dates via `formatDate` / `formatDateTime` / `timeAgo` (`src/lib/format.ts`) ; localStorage via `createLocalStore` (pas de `setState` dans un effet)
 - **Tests (Windows)** : lancer `npx vitest run` depuis `C:\…` (majuscule), sinon toutes les suites échouent
@@ -86,6 +86,7 @@ src/
       elevations/                 # GET demandes Intune EPM (beta) + [id] POST approve/deny/revoke (garde intune)
       roles/                      # GET roles directs + groupes de role ; assignments/ POST/DELETE ; groups/[id]/members/ (garde roles)
       compliance/                 # GET devices (Intune), secure-score, purview (lecture seule, best-effort)
+      sharepoint/sharing/         # GET partages classes (externes, orphelins) + scan/ GET statut, POST lancement analyse (garde sharepoint, lecture seule)
       audit/route.ts              # GET historique
     dashboard/
       page.tsx          # Tableau de bord principal (stats + SKUs + audit recent)

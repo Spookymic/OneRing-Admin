@@ -2,6 +2,20 @@
 
 All notable changes to OneRing Admin are documented in this file.
 
+## [1.40.0] — 2026-12-07
+
+### Fonctionnalité — Partages externes SharePoint / OneDrive
+
+- **Nouvel écran Partages externes**, en lecture seule. Il inventorie les fichiers et dossiers partagés explicitement : **comment** (lien « Tout le monde », lien organisation, lien à des personnes, accès direct), **avec qui** (invité Entra, externe SharePoint hors annuaire, domaine externe), quel droit et jusqu'à quand.
+- **Partages orphelins** : destinataire supprimé ou désactivé dans Entra, ou OneDrive dont le propriétaire est supprimé ou désactivé. Autres constats : lien anonyme, lien externe sans expiration, lien expiré, droit de modification externe, lien sans destinataire.
+- Trois vues :
+  - **Partages** : filtres externes, anonymes, orphelins, sans expiration, modification externe ;
+  - **Avec qui** : destinataires externes, domaine, nombre de ressources et de sites ;
+  - **Par site**.
+- Export Excel sur trois feuilles.
+- **Analyse en arrière-plan** côté serveur, avec ou sans les OneDrive. Elle parcourt les sites via `getAllSites` et le delta des bibliothèques (`Prefer: hierarchicalsharing`), puis lit les permissions des éléments partagés. Le jeton app-only `Sites.Read.All` est déjà requis. La progression se suit à l'écran, et on peut quitter la page pendant l'analyse. Les résultats sont stockés dans les tables `sharing_scans` et `sharing_entries`, et seules les 3 dernières analyses sont conservées. Les constats d'annuaire sont recalculés à chaque affichage.
+- Garde `sharepoint` : rôle Administrateur SharePoint ou Administrateur général. Le rôle **Administrateur SharePoint** permet désormais de se connecter.
+
 ## [1.39.0] — 2026-12-01
 
 ### Fonctionnalité — Élévations Intune EPM
